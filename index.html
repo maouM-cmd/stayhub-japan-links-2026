@@ -6,12 +6,13 @@
   <title>StayHub Japan — 訪日客が素通りする町マップ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700;800&family=Noto+Serif+JP:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="./data/official_app_data.js"></script>
   <script src="./data/cohere_embeddings.js"></script>
+  <script src="./data/precomputed_reports.js"></script>
   <style>
     :root {
       --bg: #f8fafc;
@@ -573,6 +574,119 @@
     .sem-chip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
     .sem-status { font-size: 10.5px; color: #059669; font-weight: 600; display: none; }
 
+    /* v5: Tutorial Coachmark, Presentation Demo Bar & Official Ringisho Report */
+    .action-pill {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      border-radius: 14px;
+      padding: 5px;
+      box-shadow: var(--shadow-md);
+      display: flex; align-items: center; gap: 4px;
+    }
+    .demo-play-btn {
+      border: none;
+      background: linear-gradient(135deg, #059669, #0d9488);
+      color: #fff; font-family: inherit; font-size: 11.5px; font-weight: 800;
+      padding: 7px 12px; border-radius: 9px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(5, 150, 105, 0.28);
+    }
+    .demo-play-btn:hover { filter: brightness(1.06); }
+    .help-btn {
+      border: 1px solid var(--border); background: #fff; color: var(--text-secondary);
+      font-family: inherit; font-size: 11.5px; font-weight: 700;
+      padding: 6px 10px; border-radius: 9px; cursor: pointer; white-space: nowrap;
+    }
+    .help-btn:hover { background: var(--surface-subtle); color: var(--text); }
+
+    .tour-overlay {
+      display: none; position: fixed; inset: 0; z-index: 3000;
+      background: rgba(15, 23, 42, 0.56); backdrop-filter: blur(2px);
+      align-items: center; justify-content: center;
+    }
+    .tour-overlay.open { display: flex; }
+    .tour-card {
+      width: 470px; max-width: 92vw; background: #fff; border-radius: 20px;
+      box-shadow: 0 25px 60px rgba(15, 23, 42, 0.35); border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .tour-top {
+      background: linear-gradient(135deg, #0f172a, #1e3a8a); color: #fff;
+      padding: 18px 22px;
+    }
+    .tour-steps { display: flex; gap: 6px; margin-bottom: 10px; }
+    .tour-dot { height: 4px; flex: 1; border-radius: 99px; background: rgba(255,255,255,0.28); }
+    .tour-dot.active { background: #38bdf8; }
+    .tour-body { padding: 18px 22px; font-size: 13px; color: #334155; line-height: 1.65; }
+    .tour-actions {
+      padding: 12px 22px 18px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .spotlight-ring {
+      position: relative; z-index: 3001 !important;
+      box-shadow: 0 0 0 4px #38bdf8, 0 0 0 10px rgba(56, 189, 248, 0.25) !important;
+      transition: box-shadow 0.25s ease;
+    }
+
+    .demo-bar {
+      display: none; position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      z-index: 2500; width: min(740px, calc(100vw - 32px));
+      background: rgba(15, 23, 42, 0.94); color: #fff; backdrop-filter: blur(16px);
+      border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 16px;
+      padding: 12px 18px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.45);
+      flex-direction: column; gap: 8px;
+    }
+    .demo-bar.open { display: flex; }
+    .demo-bar-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .demo-scene-tag {
+      font-size: 10.5px; font-weight: 800; padding: 2px 9px; border-radius: 999px;
+      background: #10b981; color: #052e16;
+    }
+    .demo-caption { font-size: 13px; font-weight: 600; line-height: 1.5; color: #f8fafc; }
+    .demo-prog-bg { height: 4px; background: rgba(255,255,255,0.18); border-radius: 99px; overflow: hidden; }
+    .demo-prog-fill { height: 100%; background: #38bdf8; width: 0%; transition: width 0.35s ease; }
+    .demo-ctrl-btn {
+      border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.08);
+      color: #fff; font-family: inherit; font-size: 11px; font-weight: 700;
+      padding: 5px 10px; border-radius: 8px; cursor: pointer;
+    }
+    .demo-ctrl-btn:hover { background: rgba(255,255,255,0.18); }
+
+    /* Official Ringisho (稟議書 / 事業計画書) Styles */
+    .ringisho-doc {
+      font-family: "Noto Serif JP", "Hiragino Mincho ProN", Georgia, serif;
+      color: #111827; background: #fff; border: 1.5px solid #1e293b;
+      padding: 18px 20px; border-radius: 4px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .ringisho-top {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      border-bottom: 2px solid #0f172a; padding-bottom: 10px; gap: 12px;
+    }
+    .ringisho-meta { font-family: "Inter", "Noto Sans JP", sans-serif; font-size: 10px; color: #475569; line-height: 1.5; }
+    .ringisho-title { font-size: 16px; font-weight: 800; letter-spacing: 0.04em; color: #0f172a; margin-top: 2px; }
+    .approval-stamps {
+      display: grid; grid-template-columns: repeat(4, 42px); border: 1px solid #334155;
+      font-family: "Noto Sans JP", sans-serif; font-size: 9px; text-align: center; flex-shrink: 0;
+    }
+    .approval-stamps > div { border-right: 1px solid #334155; }
+    .approval-stamps > div:last-child { border-right: none; }
+    .stamp-role { background: #f1f5f9; border-bottom: 1px solid #334155; padding: 2px 0; font-weight: 700; color: #334155; }
+    .stamp-box { height: 32px; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 8.5px; }
+    .ringisho-sec-h {
+      font-family: "Noto Sans JP", sans-serif; font-size: 11px; font-weight: 800;
+      color: #0f172a; border-left: 3px solid #0f172a; padding-left: 8px; margin-bottom: 5px;
+    }
+    .ringisho-tbl {
+      width: 100%; border-collapse: collapse; font-family: "Inter", "Noto Sans JP", sans-serif; font-size: 11px;
+    }
+    .ringisho-tbl th, .ringisho-tbl td {
+      border: 1px solid #cbd5e1; padding: 5px 7px; text-align: left; font-variant-numeric: tabular-nums;
+    }
+    .ringisho-tbl th { background: #f8fafc; font-weight: 700; color: #334155; }
+    .ringisho-tbl td.num, .ringisho-tbl th.num { text-align: right; }
+
+    .modal-card { width: 720px; max-width: 94vw; }
+
     @media (max-width: 820px) {
       .top-bar { right: 12px; left: 12px; flex-direction: column; align-items: stretch; gap: 6px; }
       .bottom-left { display: none; }
@@ -610,6 +724,11 @@
       <button class="seg-btn" onclick="selectRouteFilter('欧米豪', this)">欧米豪 <span style="opacity:.75;font-size:10px;">高単価</span></button>
       <button class="seg-btn" onclick="selectRouteFilter('香港', this)">香港</button>
       <button class="seg-btn pred" onclick="selectRouteFilter('予測', this)">次を予測</button>
+    </div>
+
+    <div class="action-pill">
+      <button class="demo-play-btn" id="btn-demo-play" onclick="startPresentationDemo()">▶ 発表デモ</button>
+      <button class="help-btn" onclick="startTutorial(true)">? 使い方</button>
     </div>
   </div>
 
@@ -761,6 +880,46 @@
         <span id="cta-label">AWS Bedrock (Claude 4.5) で収支・PR・計画書を生成</span>
       </button>
     </div>
+  </div>
+
+  <!-- v5: 3-Step Onboarding Coachmark Modal -->
+  <div class="tour-overlay" id="tour-overlay">
+    <div class="tour-card">
+      <div class="tour-top">
+        <div class="tour-steps">
+          <div class="tour-dot active" id="td-0"></div>
+          <div class="tour-dot" id="td-1"></div>
+          <div class="tour-dot" id="td-2"></div>
+        </div>
+        <div style="font-size:11px; opacity:0.8; font-weight:700;" id="tour-step-label">STEP 1 / 3</div>
+        <div style="font-size:18px; font-weight:800; margin-top:3px;" id="tour-title">「来ているのに泊まらない町」を10秒で発見</div>
+      </div>
+      <div class="tour-body" id="tour-body"></div>
+      <div class="tour-actions">
+        <button class="sec-btn" onclick="closeTutorial()">スキップ</button>
+        <div style="display:flex; gap:8px;">
+          <button class="sec-btn" id="tour-prev" onclick="stepTutorial(-1)" style="display:none;">戻る</button>
+          <button class="sec-btn dark" id="tour-next" onclick="stepTutorial(1)">次へ →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- v5: Presentation Auto-Play Story Bar -->
+  <div class="demo-bar" id="demo-bar">
+    <div class="demo-bar-top">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span class="demo-scene-tag" id="demo-scene-tag">SCENE 1 / 5</span>
+        <span style="font-size:11px; color:#94a3b8; font-weight:700;">発表デモ自動再生（Space: 一時停止）</span>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button class="demo-ctrl-btn" id="demo-pause-btn" onclick="toggleDemoPause()">一時停止</button>
+        <button class="demo-ctrl-btn" onclick="nextDemoScene()">次へ →</button>
+        <button class="demo-ctrl-btn" onclick="stopPresentationDemo()">終了</button>
+      </div>
+    </div>
+    <div class="demo-caption" id="demo-caption"></div>
+    <div class="demo-prog-bg"><div class="demo-prog-fill" id="demo-prog-fill"></div></div>
   </div>
 
   <!-- AWS Bedrock Output Modal -->
@@ -1239,7 +1398,144 @@
       window.print();
     }
 
-    async function openBedrockModal() {
+    function renderOfficialRingishoHtml(mode, apiData, isTransitConfirmed) {
+      const c = apiData.content || {};
+      const today = new Date().toISOString().slice(0, 10);
+      const docNo = `SHJ-${today.replace(/-/g, '').slice(0, 6)}-${esc(selectedProp.id)}`;
+      const priceM = Math.round((selectedProp.price_yen || 5000000) / 10000);
+      const renoM = 500;
+      const subsidyM = Math.round(renoM * 0.30);
+      const netInvM = priceM + renoM - subsidyM;
+      const annualRevM = Math.round((simNightlyRate * 365 * (simOccupancyPct / 100)) / 10000);
+      const opProfitM = Math.round(annualRevM * 0.30);
+      const payback = (netInvM / Math.max(1, annualRevM * 0.30)).toFixed(1);
+
+      const annualGuests = Math.round(simUnits * 365 * (simOccupancyPct / 100) * 2.4);
+      const demoSavedM = simUnits * 60;
+      const transitRevM = Math.round((annualGuests * 2400) / 10000);
+      const econRecM = Math.round((annualGuests * 35640) / 10000);
+
+      const modelLabel = apiData.fallback
+        ? 'オフライン保守モデル'
+        : `${esc(String(apiData.model_used || '').split('.').pop().slice(0, 24))}`;
+      const liveTag = apiData._cached
+        ? `<span class="live-pill" style="background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;">PRECOMPUTED · ${modelLabel}</span>`
+        : (apiData.fallback
+            ? `<span class="live-pill" style="background:#f1f5f9;color:#475569;border-color:#cbd5e1;">オフライン高精度モデル</span>`
+            : `<span class="live-pill"><span class="live-dot"></span>LIVE · ${modelLabel} (${((apiData.latency_ms || 0)/1000).toFixed(1)}s)</span>`);
+
+      const auditHtml = buildAuditHtml(apiData.audit, isTransitConfirmed, apiData.request_id, apiData.generated_at, apiData.model_used);
+
+      const stampsHtml = `
+        <div class="approval-stamps">
+          <div><div class="stamp-role">起案</div><div class="stamp-box">担当</div></div>
+          <div><div class="stamp-role">係長</div><div class="stamp-box"></div></div>
+          <div><div class="stamp-role">課長</div><div class="stamp-box"></div></div>
+          <div><div class="stamp-role">決裁</div><div class="stamp-box"></div></div>
+        </div>
+      `;
+
+      if (mode === 'gov') {
+        const actionsHtml = (c.actions || []).map((a, i) => `<tr><td style="width:42px;text-align:center;font-weight:700;">施策${i+1}</td><td>${esc(a)}</td></tr>`).join('');
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:11px; color:#475569; font-weight:700;">議会・庁内決裁用 正式起案ドラフト（全国103計画中「3つ目」の訪日客目標）</span>
+            ${liveTag}
+          </div>
+          <div class="ringisho-doc">
+            <div class="ringisho-top">
+              <div>
+                <div class="ringisho-meta">文書番号: ${docNo} ／ 起案日: ${today} ／ 対象: 秋田県${esc(selectedProp.city)}</div>
+                <div class="ringisho-title">${esc(c.title || `${selectedProp.city} 地域公共交通計画 訪日客目標改訂起案書`)}</div>
+              </div>
+              ${stampsHtml}
+            </div>
+
+            <div>
+              <div class="ringisho-sec-h">1. 現状課題・公式データ根拠（国土交通省 Project LINKS 実測値）</div>
+              <table class="ringisho-tbl">
+                <tr><th>2025年 秋田県訪日客数</th><td class="num">138,307人 (+17.3%)</td><th>秋田 県内消費単価</th><td class="num">25,826円（全国ワースト4位）</td></tr>
+                <tr><th>台湾客 急伸ルート</th><td class="num">秋田→青森 +236.5%</td><th>台湾客 県内消費単価</th><td class="num">14,360円（北海道差 ▲11.1万）</td></tr>
+                <tr><th>対象公式空き家</th><td class="num">ID:${esc(selectedProp.id)}（${esc(selectedProp.price_label)}）</td><th>二次交通（足保証）</th><td class="num">${esc(selectedProp.station)}駅・${isTransitConfirmed ? '30分圏確認済' : '仮接続試算'}</td></tr>
+              </table>
+            </div>
+
+            <div>
+              <div class="ringisho-sec-h">2. 改訂KPI ＆ 3か年財政効果試算（画面スライダー連動：${simUnits}棟・稼働${simOccupancyPct}%）</div>
+              <table class="ringisho-tbl">
+                <thead><tr><th>項目（保守モデル）</th><th class="num">1年目（立上げ）</th><th class="num">2年目（定着）</th><th class="num">3年目（標準）</th><th class="num">3年累計</th></tr></thead>
+                <tbody>
+                  <tr><td>年間延べ宿泊客数</td><td class="num">${Math.round(annualGuests*0.7).toLocaleString()}人</td><td class="num">${Math.round(annualGuests*0.9).toLocaleString()}人</td><td class="num">${annualGuests.toLocaleString()}人</td><td class="num"><strong>${Math.round(annualGuests*2.6).toLocaleString()}人</strong></td></tr>
+                  <tr><td>素通り消費回収（+3.56万/人）</td><td class="num">${Math.round(econRecM*0.7).toLocaleString()}万円</td><td class="num">${Math.round(econRecM*0.9).toLocaleString()}万円</td><td class="num">${econRecM.toLocaleString()}万円</td><td class="num"><strong>${Math.round(econRecM*2.6).toLocaleString()}万円</strong></td></tr>
+                  <tr><td>二次交通 運賃補填収入</td><td class="num">${Math.round(transitRevM*0.7).toLocaleString()}万円</td><td class="num">${Math.round(transitRevM*0.9).toLocaleString()}万円</td><td class="num">${transitRevM.toLocaleString()}万円</td><td class="num"><strong>${Math.round(transitRevM*2.6).toLocaleString()}万円</strong></td></tr>
+                  <tr><td>特定空家 期待解体費回避（60万/棟）</td><td class="num" colspan="3" style="text-align:center;">将来解体リスク30% × 200万円 × ${simUnits}棟</td><td class="num"><strong>▲${demoSavedM.toLocaleString()}万円</strong></td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div>
+              <div class="ringisho-sec-h">3. 重点施策アクションプラン ＆ 総括</div>
+              <table class="ringisho-tbl">${actionsHtml}</table>
+              <div style="font-size:11.5px; color:#065f46; background:#ecfdf5; border:1px solid #a7f3d0; padding:8px 10px; margin-top:6px; font-family:'Noto Sans JP',sans-serif; font-weight:600;">
+                総括: ${esc(c.summary || '')}
+              </div>
+            </div>
+
+            ${auditHtml}
+          </div>
+        `;
+      } else {
+        const y1Rev = Math.round(annualRevM * 0.75), y2Rev = Math.round(annualRevM * 0.90), y3Rev = annualRevM;
+        const y1Op = Math.round(y1Rev * 0.30), y2Op = Math.round(y2Rev * 0.30), y3Op = opProfitM;
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:11px; color:#475569; font-weight:700;">金融機関融資・事業投資 稟議書フォーマット（画面試算と完全一致）</span>
+            ${liveTag}
+          </div>
+          <div class="ringisho-doc">
+            <div class="ringisho-top">
+              <div>
+                <div class="ringisho-meta">文書番号: ${docNo} ／ 起案日: ${today} ／ 公式物件ID: ${esc(selectedProp.id)}（秋田県${esc(selectedProp.city)}）</div>
+                <div class="ringisho-title">${esc(c.concept || `${selectedProp.city} 古民家一棟貸し宿 事業計画書`)}</div>
+              </div>
+              ${stampsHtml}
+            </div>
+
+            <div>
+              <div class="ringisho-sec-h">1. 事業ポジショニング ＆ 初期投資内訳</div>
+              <div style="font-size:11.5px; line-height:1.65; margin-bottom:6px; font-family:'Noto Sans JP',sans-serif;">${esc(c.positioning || '')}</div>
+              <table class="ringisho-tbl">
+                <tr><th>物件取得費（公式実額）</th><td class="num">${priceM.toLocaleString()}万円</td><th>リノベ改修費（想定）</th><td class="num">${renoM}万円</td></tr>
+                <tr><th>空き家活用補助金（30%）</th><td class="num">▲${subsidyM}万円</td><th>実質初期投資額</th><td class="num"><strong>${netInvM.toLocaleString()}万円</strong></td></tr>
+              </table>
+            </div>
+
+            <div>
+              <div class="ringisho-sec-h">2. 保守3か年損益計画（1泊 ¥${simNightlyRate.toLocaleString()} ／ 冬期込稼働 ${simOccupancyPct}% ／ 営業利益率30%）</div>
+              <table class="ringisho-tbl">
+                <thead><tr><th>損益項目</th><th class="num">1年目（稼働${Math.round(simOccupancyPct*0.75)}%）</th><th class="num">2年目（稼働${Math.round(simOccupancyPct*0.9)}%）</th><th class="num">3年目（標準${simOccupancyPct}%）</th><th class="num">投資回収目安</th></tr></thead>
+                <tbody>
+                  <tr><td>年間売上高</td><td class="num">${y1Rev.toLocaleString()}万円</td><td class="num">${y2Rev.toLocaleString()}万円</td><td class="num">${y3Rev.toLocaleString()}万円</td><td class="num" rowspan="2" style="vertical-align:middle;"><strong>約 ${payback} 年</strong></td></tr>
+                  <tr><td>営業利益（利益率30%）</td><td class="num">${y1Op.toLocaleString()}万円</td><td class="num">${y2Op.toLocaleString()}万円</td><td class="num"><strong>${y3Op.toLocaleString()}万円</strong></td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div>
+              <div class="ringisho-sec-h">3. 訪日FIT向け 多言語集客コピー（繁体字 / 英語）</div>
+              <table class="ringisho-tbl">
+                <tr><th style="width:92px;">台湾（繁體中文）</th><td>${esc(c.pr_zh_tw || '')}</td></tr>
+                <tr><th>欧米豪（English）</th><td>${esc(c.pr_en || '')}</td></tr>
+              </table>
+            </div>
+
+            ${auditHtml}
+          </div>
+        `;
+      }
+    }
+
+    async function openBedrockModal(useInstantCache = false) {
       const modal = document.getElementById('bedrock-modal');
       const title = document.getElementById('modal-title');
       const body = document.getElementById('modal-body');
@@ -1248,154 +1544,240 @@
       footerActions.style.display = 'none';
 
       title.innerText = currentPersona === 'gov'
-        ? `${selectedProp.city} 地域公共交通計画 訪日客目標ドラフト`
-        : `${selectedProp.city} 空き家宿 事業企画 ＆ 多言語PR`;
-      body.innerHTML = `
-        <div style="display:flex; align-items:center; gap:12px; padding:24px 10px;">
-          <div class="spinner"></div>
-          <div>
-            <div style="font-size:13px; font-weight:700; color:#0f172a;">AWS Bedrock (Claude Opus 5.5 生成 × Amazon Nova Pro リスク監査) 実行中...</div>
-            <div style="font-size:11px; color:#64748b; margin-top:2px;">公式物件 ID:${esc(selectedProp.id)}（${esc(selectedProp.price_label)}）× 2025年観光統計を2モデル協調解析しています</div>
-          </div>
-        </div>
-      `;
+        ? `${selectedProp.city} 地域公共交通計画 訪日客目標 起案書`
+        : `${selectedProp.city} 空き家宿 事業計画・融資稟議書`;
       modal.classList.add('open');
 
       let apiData = null;
-      try {
-        const resp = await fetch('/api/bedrock/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            mode: currentPersona,
-            property_id: selectedProp.id,
-            city: selectedProp.city,
-            price_yen: selectedProp.price_yen || 5000000,
-            price_label: selectedProp.price_label,
-            station: selectedProp.station,
-            pr: selectedProp.pr,
-            nationality: currentRouteNat,
-            nightly_rate: simNightlyRate,
-            occupancy_pct: simOccupancyPct,
-            units: simUnits,
-            enable_audit: true,
-            transit_ok: isTransitConfirmed
-          })
-        });
-        if (resp.ok) apiData = await resp.json();
-      } catch (e) {
-        apiData = null;
-      }
-
-      if (apiData && apiData.content) {
-        lastReportData = apiData;
-        footerActions.style.display = 'flex';
-        const badge = apiData.fallback
-          ? `<span class="live-pill" style="background:#f1f5f9;color:#475569;border-color:#cbd5e1;">オフライン高精度モデル</span>`
-          : `<span class="live-pill"><span class="live-dot"></span>LIVE · ${esc(apiData.model_used.split('.').pop().slice(0,22))} (${(apiData.latency_ms/1000).toFixed(1)}s)</span>`;
-        const c = apiData.content;
-        const auditHtml = buildAuditHtml(apiData.audit, isTransitConfirmed, apiData.request_id, apiData.generated_at, apiData.model_used);
-        if (apiData.mode === 'gov') {
-          const actionsHtml = (c.actions || []).map(a => `<li>${esc(a)}</li>`).join('');
-          body.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span style="font-size:11px; color:#64748b; font-weight:600;">全国103計画中2つしかなかった訪日客目標の「3つ目」</span>
-              ${badge}
+      if (!useInstantCache) {
+        body.innerHTML = `
+          <div style="display:flex; align-items:center; gap:12px; padding:24px 10px;">
+            <div class="spinner"></div>
+            <div>
+              <div style="font-size:13px; font-weight:700; color:#0f172a;">AWS Bedrock (Claude Opus 5.5 生成 × Amazon Nova Pro リスク監査) 実行中...</div>
+              <div style="font-size:11px; color:#64748b; margin-top:2px;">公式物件 ID:${esc(selectedProp.id)}（${esc(selectedProp.price_label)}）× 2025年観光統計を2モデル協調解析しています</div>
             </div>
-            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px;">
-              <div style="font-size:11px; font-weight:700; color:#2563eb;">施策正式名称</div>
-              <div style="font-size:15px; font-weight:800; color:#0f172a; margin-top:2px;">${esc(c.title)}</div>
-              <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:12px;">
-                <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:8px;">
-                  <div style="font-size:10px; color:#64748b;">宿泊KPI</div>
-                  <div style="font-size:12.5px; font-weight:800; color:#059669; margin-top:2px;">${esc(c.kpi_stay)}</div>
-                </div>
-                <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:8px;">
-                  <div style="font-size:10px; color:#64748b;">消費単価KPI</div>
-                  <div style="font-size:12.5px; font-weight:800; color:#2563eb; margin-top:2px;">${esc(c.kpi_spend)}</div>
-                </div>
-                <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:8px;">
-                  <div style="font-size:10px; color:#64748b;">二次交通KPI</div>
-                  <div style="font-size:12.5px; font-weight:800; color:#0f172a; margin-top:2px;">${esc(c.kpi_transit)}</div>
-                </div>
-              </div>
-            </div>
-            <ul style="font-size:12.5px; color:#334155; line-height:1.7; padding-left:18px;">${actionsHtml}</ul>
-            <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:10px 12px; font-size:12px; color:#065f46; font-weight:600;">
-              ${esc(c.summary)}
-            </div>
-            ${auditHtml}
-          `;
-        } else {
-          body.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span style="font-size:11px; color:#64748b; font-weight:600;">公式物件 ID:${esc(selectedProp.id)}（${esc(selectedProp.price_label)}）事業提案</span>
-              ${badge}
-            </div>
-            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px;">
-              <div style="font-size:11px; font-weight:700; color:#059669;">推奨コンセプト</div>
-              <div style="font-size:15px; font-weight:800; color:#0f172a; margin-top:2px;">${esc(c.concept)}</div>
-              <div style="font-size:12px; color:#475569; margin-top:6px; line-height:1.6;">${esc(c.positioning)}</div>
-            </div>
-            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:12px; padding:13px;">
-              <div style="font-size:11px; font-weight:700; color:#1d4ed8; margin-bottom:4px;">台湾向け 繁体字PRコピー</div>
-              <div style="font-size:12.5px; color:#1e3a8a; line-height:1.6;">${esc(c.pr_zh_tw)}</div>
-            </div>
-            <div style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:12px; padding:13px;">
-              <div style="font-size:11px; font-weight:700; color:#334155; margin-bottom:4px;">欧米豪向け 英語PRコピー</div>
-              <div style="font-size:12.5px; color:#0f172a; line-height:1.6;">${esc(c.pr_en)}</div>
-            </div>
-            ${auditHtml}
-          `;
+          </div>
+        `;
+        try {
+          const resp = await fetch('/api/bedrock/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              mode: currentPersona,
+              property_id: selectedProp.id,
+              city: selectedProp.city,
+              price_yen: selectedProp.price_yen || 5000000,
+              price_label: selectedProp.price_label,
+              station: selectedProp.station,
+              pr: selectedProp.pr,
+              nationality: currentRouteNat,
+              nightly_rate: simNightlyRate,
+              occupancy_pct: simOccupancyPct,
+              units: simUnits,
+              enable_audit: true,
+              transit_ok: isTransitConfirmed
+            })
+          });
+          if (resp.ok) apiData = await resp.json();
+        } catch (e) {
+          apiData = null;
         }
-        return;
       }
 
-      // Static file:// fallback (保守モデル統一: 期待解体費回避 60万円/棟)
-      const fallbackAuditHtml = buildAuditHtml(null, isTransitConfirmed, 'offline-static', new Date().toISOString(), 'local-fallback');
-      lastReportData = {
-        mode: currentPersona,
-        property_id: selectedProp.id,
-        city: selectedProp.city,
-        fallback: true,
-        generated_at: new Date().toISOString()
-      };
-      footerActions.style.display = 'flex';
-      if (currentPersona === 'gov') {
-        body.innerHTML = `
-          <div style="font-size:12px; color:#475569; line-height:1.6;">
-            全国103の地域公共交通計画のうち訪日客目標があるのはわずか2計画のみ。Project LINKS公式データを基に<strong>3つ目の計画改訂ドラフト</strong>を生成しました。（<code>start_stayhub.ps1</code> 起動時は AWS Bedrock Claude 4.5 × Amazon Nova Pro がライブ応答します）
-          </div>
-          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px;">
-            <div style="font-size:11px; font-weight:700; color:#2563eb;">施策正式名称</div>
-            <div style="font-size:15px; font-weight:800; color:#0f172a; margin-top:2px;">${esc(selectedProp.city)} インバウンド滞在転換・二次交通リ・デザイン計画</div>
-          </div>
-          <ul style="font-size:12.5px; color:#334155; line-height:1.7; padding-left:18px;">
-            <li>公式物件 ID:${esc(selectedProp.id)}（${esc(selectedProp.price_label)}）を含む${simUnits}棟を核とした体験宿整備（期待解体費▲${simUnits*60}万円回避）</li>
-            <li>${esc(selectedProp.station)}駅からの多言語デマンド運行で観光運賃により赤字路線を補填</li>
-          </ul>
-          ${fallbackAuditHtml}
-        `;
-      } else {
-        body.innerHTML = `
-          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px;">
-            <div style="font-size:11px; font-weight:700; color:#059669;">推奨コンセプト（公式物件 ID:${esc(selectedProp.id)}）</div>
-            <div style="font-size:15px; font-weight:800; color:#0f172a; margin-top:2px;">1日1組限定・${esc(selectedProp.city)}の原風景に浸る一棟貸し古民家宿</div>
-            <div style="font-size:12px; color:#475569; margin-top:6px;">1泊${simNightlyRate.toLocaleString()}円・稼働${simOccupancyPct}%（営業利益率30%保守試算）。（<code>start_stayhub.ps1</code> 起動時は AWS Bedrock Claude 4.5 × Amazon Nova Pro がライブ生成します）</div>
-          </div>
-          ${fallbackAuditHtml}
-        `;
+      // GitHub Pages / 発表デモ即時表示時は事前生成済み Opus 5.5 × Nova Pro キャッシュを利用
+      if (!apiData && window.PRECOMPUTED_REPORTS && window.PRECOMPUTED_REPORTS[currentPersona]) {
+        apiData = Object.assign({ _cached: true }, window.PRECOMPUTED_REPORTS[currentPersona]);
       }
+
+      if (!apiData) {
+        apiData = {
+          request_id: 'offline-static',
+          generated_at: new Date().toISOString(),
+          mode: currentPersona,
+          model_used: 'local-fallback',
+          fallback: true,
+          content: currentPersona === 'gov'
+            ? {
+                title: `${selectedProp.city} インバウンド滞在転換・二次交通リ・デザイン計画`,
+                actions: [
+                  `公式物件 ID:${selectedProp.id}（${selectedProp.price_label}）を含む${simUnits}棟を核とした体験宿整備（期待解体費▲${simUnits*60}万円回避）`,
+                  `${selectedProp.station}駅からの多言語デマンド運行で観光運賃により住民向け赤字路線を補填`
+                ],
+                summary: `冬期閑散期を見込んだ保守モデルでも、空き家維持費と交通赤字を同時削減します。`
+              }
+            : {
+                concept: `1日1組限定・${selectedProp.city}の原風景に浸る一棟貸し古民家宿`,
+                positioning: `公式物件 ID:${selectedProp.id}（${selectedProp.price_label}）を活用し、冬期込稼働${simOccupancyPct}%・営業利益率30%の保守試算で堅実な回収を目指します。`,
+                pr_zh_tw: `別再只是路過秋田！入住位於${selectedProp.city}的傳統古民家包棟宿，從${selectedProp.station}車站輕鬆抵達。`,
+                pr_en: `Stay beyond the Golden Route in a private traditional house in ${selectedProp.city}, Akita.`
+              },
+          audit: null
+        };
+      }
+
+      lastReportData = apiData;
+      footerActions.style.display = 'flex';
+      body.innerHTML = renderOfficialRingishoHtml(currentPersona, apiData, isTransitConfirmed);
     }
 
     function closeBedrockModal() {
       document.getElementById('bedrock-modal').classList.remove('open');
     }
 
+    // === v5: 3-Step Interactive Onboarding Tutorial ===
+    const TOUR_STEPS = [
+      {
+        title: '① 「来ているのに泊まらない町」を発見する',
+        body: '国交省の公式観光統計（32万行）から、東京・大阪を通らない<strong>急伸地方ルート</strong>（台湾：秋田→青森 +236.5%）を可視化します。左下の「全国47都道府県 比較」で全国の素通りワーストも比較できます。',
+        target: '#nat-controls'
+      },
+      {
+        title: '② 実在の空き家 × 足保証 × AIリノベを確認',
+        body: '地図上の価格ピン（例：羽後町 500万円）を選ぶと、公式空き家原文・二次交通（足保証）を表示。写真上の<strong>「✨ Stability AIリノベ後」</strong>で改装予想図へ切替、下の検索バーで<strong>英語・繁体字検索</strong>もできます。',
+        target: '.right-sheet'
+      },
+      {
+        title: '③ 収支試算 → 稟議書を1クリック生成（＆発表デモ）',
+        body: 'スライダーで1泊単価・稼働率（冬期込35%保守）や導入棟数を動かし、下部ボタンから<strong>Claude Opus 5.5 × Amazon Nova Pro 監査付きのA4稟議書</strong>を即生成できます。上部の<strong>「▶ 発表デモ」</strong>で一連の流れを自動再生できます！',
+        target: '#btn-demo-play'
+      }
+    ];
+    let tourIdx = 0;
+    function clearSpotlights() {
+      document.querySelectorAll('.spotlight-ring').forEach(el => el.classList.remove('spotlight-ring'));
+    }
+    function renderTourStep() {
+      const s = TOUR_STEPS[tourIdx];
+      document.getElementById('tour-step-label').innerText = `STEP ${tourIdx + 1} / ${TOUR_STEPS.length}`;
+      document.getElementById('tour-title').innerText = s.title;
+      document.getElementById('tour-body').innerHTML = s.body;
+      [0, 1, 2].forEach(i => document.getElementById(`td-${i}`).classList.toggle('active', i <= tourIdx));
+      document.getElementById('tour-prev').style.display = tourIdx > 0 ? 'inline-flex' : 'none';
+      document.getElementById('tour-next').innerText = tourIdx === TOUR_STEPS.length - 1 ? '始める ✓' : '次へ →';
+      clearSpotlights();
+      const el = document.querySelector(s.target);
+      if (el) el.classList.add('spotlight-ring');
+    }
+    function startTutorial(force = false) {
+      if (!force && localStorage.getItem('stayhub_tour_done') === '1') return;
+      tourIdx = 0;
+      document.getElementById('tour-overlay').classList.add('open');
+      renderTourStep();
+    }
+    function stepTutorial(delta) {
+      tourIdx += delta;
+      if (tourIdx >= TOUR_STEPS.length) { closeTutorial(); return; }
+      if (tourIdx < 0) tourIdx = 0;
+      renderTourStep();
+    }
+    function closeTutorial() {
+      clearSpotlights();
+      document.getElementById('tour-overlay').classList.remove('open');
+      try { localStorage.setItem('stayhub_tour_done', '1'); } catch (e) {}
+    }
+
+    // === v5: 5-Scene Presentation Auto-Play Demo Mode ===
+    const DEMO_SCENES = [
+      {
+        caption: '【発見】全国47都道府県の公式2025年統計を比較。秋田県は13.8万人が訪問するのに県内消費2.58万円（全国ワースト4位）で素通りされています。',
+        duration: 6500,
+        run: () => { closeBedrockModal(); setMapScope('japan'); }
+      },
+      {
+        caption: '【沿線特定】秋田へズーム。台湾客の秋田→青森ルートは前年比+236.5%と急増中。沿線の羽後町に、西馬音内盆踊り会場すぐ近くの公式空き家（500万円）が存在します。',
+        duration: 6500,
+        run: () => { setMapScope('akita'); setRenovationView('before'); selectProperty(DATA.akita_properties[0]); setPersonaMode('biz'); }
+      },
+      {
+        caption: '【リノベ可視化】AWS Stability AI で屋根・木造構造を保った一棟貸し古民家宿へのリノベ予想図を生成。補助金込み850万円・冬期込稼働35%でも5.5年で投資回収可能です。',
+        duration: 6500,
+        run: () => { setRenovationView('after'); }
+      },
+      {
+        caption: '【足保証ロック解放】成約0件の男鹿市物件は二次交通未接続でロック状態。デマンド交通を仮接続すると解放され、観光運賃で住民の赤字バスも補填できます。',
+        duration: 6500,
+        run: () => {
+          const locked = DATA.akita_properties.find(p => !p.transit_ok);
+          if (locked) {
+            unlockedIds.delete(locked.id);
+            selectProperty(locked);
+            setPersonaMode('gov');
+            setTimeout(() => { if (demoRunning) simulateUnlock(); }, 2200);
+          }
+        }
+      },
+      {
+        caption: '【稟議書一発出力】羽後町へ戻り、Claude Opus 5.5 × Amazon Nova Pro 独立リスク監査付きのA4公式稟議書（決裁欄・3年財政表・免責封入）を即時出力します。',
+        duration: 9000,
+        run: () => {
+          selectProperty(DATA.akita_properties[0]);
+          setPersonaMode('gov');
+          openBedrockModal(true);
+        }
+      }
+    ];
+    let demoRunning = false;
+    let demoPaused = false;
+    let demoIdx = 0;
+    let demoTimer = null;
+
+    function runDemoScene(idx) {
+      if (idx >= DEMO_SCENES.length) { stopPresentationDemo(); return; }
+      demoIdx = idx;
+      const sc = DEMO_SCENES[idx];
+      document.getElementById('demo-scene-tag').innerText = `SCENE ${idx + 1} / ${DEMO_SCENES.length}`;
+      document.getElementById('demo-caption').innerText = sc.caption;
+      document.getElementById('demo-prog-fill').style.width = `${((idx + 1) / DEMO_SCENES.length) * 100}%`;
+      sc.run();
+      clearTimeout(demoTimer);
+      if (!demoPaused) {
+        demoTimer = setTimeout(() => runDemoScene(idx + 1), sc.duration);
+      }
+    }
+    function startPresentationDemo() {
+      closeTutorial();
+      demoRunning = true;
+      demoPaused = false;
+      document.getElementById('demo-pause-btn').innerText = '一時停止';
+      document.getElementById('demo-bar').classList.add('open');
+      runDemoScene(0);
+    }
+    function toggleDemoPause() {
+      if (!demoRunning) return;
+      demoPaused = !demoPaused;
+      document.getElementById('demo-pause-btn').innerText = demoPaused ? '再開' : '一時停止';
+      clearTimeout(demoTimer);
+      if (!demoPaused) {
+        demoTimer = setTimeout(() => runDemoScene(demoIdx + 1), 3500);
+      }
+    }
+    function nextDemoScene() {
+      if (!demoRunning) return;
+      clearTimeout(demoTimer);
+      runDemoScene(demoIdx + 1);
+    }
+    function stopPresentationDemo() {
+      demoRunning = false;
+      demoPaused = false;
+      clearTimeout(demoTimer);
+      document.getElementById('demo-bar').classList.remove('open');
+    }
+    document.addEventListener('keydown', (e) => {
+      if (demoRunning && e.code === 'Space' && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault();
+        toggleDemoPause();
+      }
+    });
+
     // Boot
     renderRoutes();
     selectProperty(DATA.akita_properties[0]);
     lucide.createIcons();
+    // 初回のみ自動チュートリアル案内（?notour=1 指定時はスキップ）
+    if (!location.search.includes('notour=1')) {
+      setTimeout(() => startTutorial(false), 600);
+    }
   </script>
 </body>
 </html>
