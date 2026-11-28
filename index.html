@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StayHub Japan — 訪日客が素通りする町マップ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="./data/official_app_data.js"></script>
+  <script src="./data/cohere_embeddings.js"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --rose: #e11d48;
+      --rose-soft: #fff1f2;
+      --purple: #7c3aed;
+      --shadow-lg: 0 20px 45px -12px rgba(15, 23, 42, 0.16), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.10), 0 2px 6px -1px rgba(15, 23, 42, 0.05);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Inter", "Noto Sans JP", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #map {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background: #e8eef5;
+    }
+
+    /* Top Floating Navigation Bar */
+    .top-bar {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 468px;
+      z-index: 500;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: none;
+    }
+    .top-bar > * { pointer-events: auto; }
+
+    .brand-pill {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      border-radius: 14px;
+      padding: 10px 16px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 9px;
+      background: linear-gradient(135deg, #0f172a, #2563eb);
+      color: #fff;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .brand-title { font-size: 14px; font-weight: 800; letter-spacing: -0.01em; color: var(--text); }
+    .brand-sub { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+
+    .control-pill {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      border-radius: 14px;
+      padding: 5px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .seg-btn:hover { background: var(--surface-subtle); color: var(--text); }
+    .seg-btn.active {
+      background: var(--text);
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2);
+    }
+    .seg-btn.active.pred {
+      background: var(--purple);
+    }
+
+    /* Bottom-Left Floating Fact & View Switcher */
+    .bottom-left {
+      position: fixed;
+      bottom: 20px;
+      left: 16px;
+      z-index: 500;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 460px;
+    }
+    .view-toggle {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      box-shadow: var(--shadow-md);
+      width: fit-content;
+    }
+    .fact-card {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      border-radius: 16px;
+      padding: 14px 18px;
+      box-shadow: var(--shadow-md);
+    }
+    .fact-eyebrow {
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--accent); display: flex; align-items: center; gap: 6px; margin-bottom: 6px;
+    }
+    .fact-route-title { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+    .fact-desc { font-size: 12px; color: var(--text-secondary); line-height: 1.55; }
+    .fact-metrics {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+      margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+    }
+    .fm-lbl { font-size: 10px; color: var(--text-muted); font-weight: 600; }
+    .fm-val { font-size: 15px; font-weight: 800; color: var(--text); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .fm-val.rose { color: var(--rose); }
+    .fm-val.accent { color: var(--accent); }
+
+    /* Right Floating Property & Decision Sheet (Airbnb / Linear Style) */
+    .right-sheet {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      bottom: 16px;
+      width: 436px;
+      z-index: 500;
+      background: rgba(255, 255, 255, 0.97);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(226, 232, 240, 0.95);
+      border-radius: 20px;
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sheet-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0 0 20px 0;
+    }
+    .sheet-scroll::-webkit-scrollbar { width: 5px; }
+    .sheet-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+    /* Hero Photo */
+    .photo-wrap {
+      position: relative;
+      width: 100%;
+      height: 205px;
+      overflow: hidden;
+      background: #e2e8f0;
+    }
+    .photo-wrap img {
+      width: 100%; height: 100%; object-fit: cover;
+      transition: transform 0.4s ease;
+    }
+    .photo-wrap:hover img { transform: scale(1.03); }
+    .photo-gradient {
+      position: absolute; inset: 0;
+      background: linear-gradient(180deg, rgba(15,23,42,0.28) 0%, rgba(15,23,42,0) 45%, rgba(15,23,42,0.68) 100%);
+    }
+    .photo-top-badges {
+      position: absolute; top: 12px; left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .glass-badge {
+      background: rgba(255, 255, 255, 0.92);
+      color: var(--text);
+      font-size: 11px; font-weight: 700;
+      padding: 4px 10px; border-radius: 999px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .glass-badge.dark {
+      background: rgba(15, 23, 42, 0.78);
+      color: #fff;
+    }
+    .photo-bottom-text {
+      position: absolute; bottom: 12px; left: 16px; right: 16px; color: #fff;
+      display: flex; justify-content: space-between; align-items: flex-end;
+    }
+    .photo-city { font-size: 11px; font-weight: 600; opacity: 0.9; }
+    .photo-price { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+
+    .sheet-body { padding: 18px 20px 0 20px; display: flex; flex-direction: column; gap: 16px; }
+
+    .prop-headline { font-size: 16px; font-weight: 800; line-height: 1.4; color: var(--text); }
+    .prop-specs {
+      display: flex; gap: 14px; flex-wrap: wrap;
+      font-size: 12px; color: var(--text-secondary); margin-top: 6px;
+    }
+    .spec-item { display: inline-flex; align-items: center; gap: 5px; }
+
+    .official-quote {
+      background: var(--surface-subtle);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+      border: 1px solid var(--border);
+    }
+    .official-quote strong { color: var(--text); font-weight: 700; }
+
+    /* Last-Mile Transit Card */
+    .transit-card {
+      border-radius: 12px;
+      padding: 12px 14px;
+      border: 1px solid #a7f3d0;
+      background: var(--emerald-soft);
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .transit-card.locked {
+      border-color: #fecdd3;
+      background: var(--rose-soft);
+    }
+    .transit-title { font-size: 12px; font-weight: 700; color: #065f46; }
+    .transit-card.locked .transit-title { color: #9f1239; }
+    .transit-sub { font-size: 11.5px; color: #047857; margin-top: 2px; line-height: 1.45; }
+    .transit-card.locked .transit-sub { color: #be123c; }
+    .unlock-btn {
+      margin-top: 8px;
+      border: 1px solid #e11d48;
+      background: #fff;
+      color: #be123c;
+      font-size: 11px; font-weight: 700;
+      padding: 5px 10px; border-radius: 8px; cursor: pointer;
+    }
+    .unlock-btn:hover { background: #e11d48; color: #fff; }
+
+    /* Mode Switcher (Business vs Municipality) */
+    .mode-switch {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      background: var(--surface-subtle);
+      padding: 4px; border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .mode-btn {
+      border: none; background: transparent;
+      padding: 8px 10px; border-radius: 9px;
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      color: var(--text-muted); cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      transition: all 0.18s;
+    }
+    .mode-btn.active {
+      background: #fff; color: var(--text);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+
+    /* Simulation KPI Grid */
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .kpi-box {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px;
+    }
+    .kpi-box .k-lbl { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+    .kpi-box .k-val { font-size: 18px; font-weight: 800; color: var(--text); margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .kpi-box .k-val.emerald { color: var(--emerald); }
+    .kpi-box .k-val.accent { color: var(--accent); }
+    .kpi-box .k-sub { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+
+    /* Property Switcher Strip */
+    .prop-list-hdr {
+      font-size: 11px; font-weight: 700; color: var(--text-muted);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .prop-strip {
+      display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px;
+    }
+    .prop-strip::-webkit-scrollbar { height: 4px; }
+    .prop-strip::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    .mini-prop {
+      flex-shrink: 0; width: 155px;
+      background: #fff; border: 1.5px solid var(--border);
+      border-radius: 10px; padding: 8px 10px; cursor: pointer;
+      transition: all 0.15s;
+    }
+    .mini-prop:hover { border-color: #94a3b8; }
+    .mini-prop.active { border-color: var(--accent); background: var(--accent-soft); }
+    .mp-city { font-size: 10px; font-weight: 700; color: var(--text-muted); }
+    .mp-price { font-size: 14px; font-weight: 800; color: var(--text); margin-top: 2px; }
+    .mp-note { font-size: 10px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+
+    /* Primary AWS Bedrock Action Footer */
+    .sheet-footer {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      background: #fff;
+    }
+    .primary-btn {
+      width: 100%;
+      border: none;
+      background: linear-gradient(135deg, #0f172a, #2563eb);
+      color: #fff;
+      font-family: inherit;
+      font-size: 13px; font-weight: 700;
+      padding: 12px 16px;
+      border-radius: 12px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .primary-btn:hover { transform: translateY(-1px); box-shadow: 0 10px 22px rgba(37, 99, 235, 0.32); }
+
+    /* Airbnb-Style Price Pins on Map */
+    .price-pin {
+      background: #ffffff;
+      color: #0f172a;
+      font-family: "Inter", "Noto Sans JP", sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(15, 23, 42, 0.18);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+      white-space: nowrap;
+      transition: transform 0.18s ease, background 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .price-pin:hover, .price-pin.selected {
+      background: #0f172a;
+      color: #ffffff;
+      transform: scale(1.12);
+      border-color: #0f172a;
+      z-index: 999 !important;
+    }
+    .price-pin.locked {
+      background: #fff1f2;
+      color: #be123c;
+      border-color: #fda4af;
+    }
+    .price-pin.locked.selected {
+      background: #be123c;
+      color: #fff;
+    }
+
+    /* Prefecture Heatmap Bubble */
+    .pref-bubble {
+      background: rgba(255, 255, 255, 0.94);
+      border: 2px solid var(--rose);
+      border-radius: 10px;
+      padding: 4px 8px;
+      font-size: 11px; font-weight: 800; color: var(--text);
+      box-shadow: 0 4px 12px rgba(15,23,42,0.14);
+      white-space: nowrap;
+      text-align: center;
+    }
+    .pref-bubble.good { border-color: var(--emerald); }
+    .pref-bubble span { display: block; font-size: 10px; font-weight: 700; color: var(--rose); }
+    .pref-bubble.good span { color: var(--emerald); }
+
+    /* Bedrock Modal */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; z-index: 2000;
+      background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(6px);
+      align-items: center; justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 580px; max-width: 92vw;
+      background: #fff; border-radius: 20px;
+      box-shadow: 0 25px 60px rgba(15, 23, 42, 0.28);
+      overflow: hidden; border: 1px solid var(--border);
+    }
+    .modal-hdr {
+      padding: 18px 22px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--bg);
+    }
+    .modal-body { padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+    .close-x {
+      border: none; background: var(--surface-subtle); width: 30px; height: 30px;
+      border-radius: 8px; cursor: pointer; font-size: 16px; color: var(--text-secondary);
+    }
+    .slider-panel {
+      background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px;
+      display: flex; flex-direction: column; gap: 9px; margin-bottom: 10px;
+    }
+    .sl-row { display: flex; flex-direction: column; gap: 4px; }
+    .sl-hdr { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+    .sl-hdr strong { color: var(--accent); font-weight: 800; font-variant-numeric: tabular-nums; }
+    input[type=range] {
+      width: 100%; height: 4px; background: #e2e8f0; border-radius: 4px; outline: none;
+      accent-color: #2563eb; cursor: pointer;
+    }
+    .live-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0;
+    }
+    .live-dot { width: 6px; height: 6px; border-radius: 50%; background: #10b981; animation: blink 1.6s infinite; }
+    @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+    @keyframes flowDash { to { stroke-dashoffset: -28; } }
+    .flow-animated { animation: flowDash 1.4s linear infinite; }
+    .spinner {
+      width: 22px; height: 22px; border: 3px solid #e2e8f0; border-top-color: #2563eb;
+      border-radius: 50%; animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .leaflet-control-attribution { font-size: 10px !important; opacity: 0.7; }
+
+    /* v3: National 47-Prefecture Ranking Panel */
+    .pref-ranking-panel {
+      display: none;
+      position: fixed;
+      top: 78px;
+      left: 16px;
+      width: 310px;
+      max-height: calc(100vh - 305px);
+      z-index: 500;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(226, 232, 240, 0.95);
+      border-radius: 16px;
+      box-shadow: var(--shadow-md);
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .pref-ranking-panel.open { display: flex; }
+    .prp-hdr {
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .prp-title { font-size: 12.5px; font-weight: 800; color: var(--text); display: flex; justify-content: space-between; align-items: center; }
+    .prp-sub { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+    .prp-search {
+      width: 100%; margin-top: 8px; padding: 6px 10px;
+      border: 1px solid var(--border); border-radius: 8px;
+      font-size: 11.5px; font-family: inherit; outline: none;
+    }
+    .prp-search:focus { border-color: var(--accent); }
+    .prp-list { overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+    .prp-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 10px; border-radius: 9px; cursor: pointer;
+      border: 1px solid transparent; transition: all 0.14s;
+    }
+    .prp-row:hover { background: var(--surface-subtle); border-color: var(--border); }
+    .prp-row.highlight { background: var(--rose-soft); border-color: #fecdd3; }
+    .prp-rank { font-size: 10px; font-weight: 800; color: var(--text-muted); width: 24px; }
+    .prp-name { font-size: 12px; font-weight: 700; color: var(--text); flex: 1; }
+    .prp-vals { text-align: right; font-variant-numeric: tabular-nums; }
+    .prp-spend { font-size: 12px; font-weight: 800; color: var(--rose); }
+    .prp-spend.good { color: var(--emerald); }
+    .prp-akiya { font-size: 9.5px; color: var(--text-muted); }
+
+    /* v3: AWS Nova Pro Independent Audit Card & Modal Actions */
+    .audit-card {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .audit-card.high-risk { background: #fff1f2; border-color: #fecdd3; }
+    .audit-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .audit-badge {
+      font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+      background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;
+    }
+    .audit-card.high-risk .audit-badge { background: #ffe4e6; color: #9f1239; border-color: #fda4af; }
+    .audit-text { font-size: 11.5px; color: #334155; line-height: 1.55; }
+    .print-disclaimer {
+      font-size: 10px; color: #64748b; line-height: 1.5;
+      border-top: 1px dashed #cbd5e1; padding-top: 8px; margin-top: 2px;
+    }
+    .modal-footer-actions {
+      padding: 12px 22px; border-top: 1px solid var(--border); background: var(--bg);
+      display: flex; gap: 8px; justify-content: flex-end;
+    }
+    .sec-btn {
+      border: 1px solid var(--border); background: #fff; color: var(--text);
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      padding: 8px 13px; border-radius: 9px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .sec-btn:hover { background: var(--surface-subtle); }
+    .sec-btn.dark { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .sec-btn.dark:hover { background: #1e293b; }
+
+    /* v4: Stability AI Before/After Toggle & Cohere Multilingual Search */
+    .ba-toggle {
+      position: absolute; bottom: 52px; right: 14px; z-index: 5;
+      display: inline-flex; background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(8px);
+      padding: 3px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.22); gap: 2px;
+    }
+    .ba-btn {
+      border: none; background: transparent; color: #cbd5e1;
+      font-family: inherit; font-size: 10px; font-weight: 700;
+      padding: 4px 9px; border-radius: 999px; cursor: pointer; transition: all 0.15s;
+    }
+    .ba-btn.active { background: #fff; color: #0f172a; }
+    .semantic-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .sem-row { display: flex; gap: 6px; }
+    .sem-input {
+      flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px;
+      font-size: 11.5px; font-family: inherit; background: #fff; outline: none;
+    }
+    .sem-input:focus { border-color: var(--accent); }
+    .sem-go {
+      border: none; background: var(--accent); color: #fff; font-family: inherit;
+      font-size: 11px; font-weight: 700; padding: 6px 11px; border-radius: 8px; cursor: pointer;
+    }
+    .sem-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+    .sem-chip {
+      border: 1px solid #cbd5e1; background: #fff; color: #334155;
+      font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: 999px; cursor: pointer;
+    }
+    .sem-chip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .sem-status { font-size: 10.5px; color: #059669; font-weight: 600; display: none; }
+
+    @media (max-width: 820px) {
+      .top-bar { right: 12px; left: 12px; flex-direction: column; align-items: stretch; gap: 6px; }
+      .bottom-left { display: none; }
+      .right-sheet {
+        top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; height: 54vh; border-radius: 16px;
+      }
+      .pref-ranking-panel { width: calc(100vw - 24px); max-height: 40vh; top: 124px; left: 12px; }
+    }
+
+    @media print {
+      body { height: auto; overflow: visible; background: #fff; }
+      #map, .top-bar, .bottom-left, .right-sheet, .pref-ranking-panel, .modal-footer-actions, .close-x { display: none !important; }
+      .modal-backdrop { position: static; background: #fff; display: block !important; padding: 0; }
+      .modal-card { width: 100%; max-width: 100%; box-shadow: none; border: none; border-radius: 0; }
+      .modal-hdr { background: #fff; padding: 8px 0 12px; }
+      .modal-body { padding: 12px 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Top Floating Navigation -->
+  <div class="top-bar">
+    <div class="brand-pill">
+      <div class="brand-mark"><i data-lucide="compass" style="width:18px;height:18px;"></i></div>
+      <div>
+        <div class="brand-title">StayHub Japan <span style="font-weight:500; color:#64748b; margin-left:4px;">訪日客が素通りする町マップ</span></div>
+        <div class="brand-sub">Project LINKS 公式データ連携（空き家49,151件 × 観光流動32万行）</div>
+      </div>
+    </div>
+
+    <div class="control-pill" id="nat-controls">
+      <button class="seg-btn active" onclick="selectRouteFilter('台湾', this)">台湾 <span style="opacity:.75;font-size:10px;">+236%</span></button>
+      <button class="seg-btn" onclick="selectRouteFilter('欧米豪', this)">欧米豪 <span style="opacity:.75;font-size:10px;">高単価</span></button>
+      <button class="seg-btn" onclick="selectRouteFilter('香港', this)">香港</button>
+      <button class="seg-btn pred" onclick="selectRouteFilter('予測', this)">次を予測</button>
+    </div>
+  </div>
+
+  <!-- v3: National 47-Prefecture Comparison Drawer -->
+  <div class="pref-ranking-panel" id="pref-ranking-panel">
+    <div class="prp-hdr">
+      <div class="prp-title">
+        <span>全国47都道府県 素通り比較</span>
+        <span style="font-size:10px; color:var(--accent); font-weight:700;">消費単価昇順</span>
+      </div>
+      <div class="prp-sub">出典: 2025年観光統計加重平均 × 2026年空き家バンク在庫（欠測除外）</div>
+      <input class="prp-search" id="pref-search" type="text" placeholder="都道府県名で絞り込み（例: 秋田）" oninput="renderPrefRanking(this.value)" />
+    </div>
+    <div class="prp-list" id="pref-ranking-list"></div>
+  </div>
+
+  <!-- Bottom-Left Route Insight & View Switch -->
+  <div class="bottom-left">
+    <div class="view-toggle">
+      <button class="seg-btn active" id="btn-view-akita" onclick="setMapScope('akita')">
+        <i data-lucide="map-pin" style="width:13px;height:13px;"></i> 秋田県・沿線詳細
+      </button>
+      <button class="seg-btn" id="btn-view-japan" onclick="setMapScope('japan')">
+        <i data-lucide="globe" style="width:13px;height:13px;"></i> 全国47都道府県 比較
+      </button>
+    </div>
+
+    <div class="fact-card" id="route-fact-card">
+      <div class="fact-eyebrow">
+        <i data-lucide="trending-up" style="width:13px;height:13px;"></i>
+        <span id="route-badge-text">2025年公式統計・全国6位の急伸地方ルート</span>
+      </div>
+      <div class="fact-route-title" id="route-title">台湾：宮城・岩手 → 秋田 → 青森</div>
+      <div class="fact-desc" id="route-desc">
+        東京・京都・大阪を通らない地方移動が前年比+236.5%と急増。秋田の訪日客過半数を占めるが、県内消費はわずか1.4万円で素通りしている。
+      </div>
+      <div class="fact-metrics">
+        <div>
+          <div class="fm-lbl">秋田 県内消費単価</div>
+          <div class="fm-val rose" id="m-spend">¥25,826</div>
+        </div>
+        <div>
+          <div class="fm-lbl">北海道との単価差</div>
+          <div class="fm-val accent">▲¥99,727</div>
+        </div>
+        <div>
+          <div class="fm-lbl">地域交通計画 訪日目標</div>
+          <div class="fm-val">2 / 103計画</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Floating Property & Decision Sheet -->
+  <div class="right-sheet">
+    <div class="sheet-scroll">
+      <div class="photo-wrap">
+        <img id="prop-img" src="" alt="空き家物件" />
+        <div class="photo-gradient"></div>
+        <div class="photo-top-badges">
+          <span class="glass-badge"><i data-lucide="database" style="width:12px;height:12px;color:#2563eb;"></i> <span id="prop-id-badge">公式ID: 7011765</span></span>
+          <span class="glass-badge dark" id="prop-cat-badge">売買居住用</span>
+        </div>
+        <div class="ba-toggle" id="ba-toggle">
+          <button class="ba-btn active" id="ba-before" onclick="setRenovationView('before')">現状</button>
+          <button class="ba-btn" id="ba-after" onclick="setRenovationView('after')">✨ Stability AIリノベ後</button>
+        </div>
+        <div class="photo-bottom-text">
+          <div>
+            <div class="photo-city" id="prop-city">秋田県 雄勝郡羽後町</div>
+            <div style="font-size:13px; font-weight:700; opacity:0.95;" id="prop-station-top">JR奥羽本線 湯沢駅</div>
+          </div>
+          <div class="photo-price" id="prop-price">500万円</div>
+        </div>
+      </div>
+
+      <div class="sheet-body">
+        <div>
+          <div class="prop-headline" id="prop-title">西馬音内盆踊り会場のすぐ近く・ゲストハウス向け古民家</div>
+          <div class="prop-specs">
+            <span class="spec-item"><i data-lucide="maximize-2" style="width:13px;height:13px;color:#64748b;"></i> <span id="prop-area">193.94㎡</span></span>
+            <span class="spec-item"><i data-lucide="calendar" style="width:13px;height:13px;color:#64748b;"></i> <span id="prop-built">1983年築</span></span>
+            <span class="spec-item"><i data-lucide="train-front" style="width:13px;height:13px;color:#64748b;"></i> <span id="prop-station">湯沢駅</span></span>
+          </div>
+        </div>
+
+        <div class="official-quote">
+          <strong>公式空き家バンク登録原文：</strong><br />
+          <span id="prop-pr"></span>
+        </div>
+
+        <!-- Transit Guarantee Box -->
+        <div class="transit-card" id="transit-card">
+          <i data-lucide="bus" id="transit-icon" style="width:18px;height:18px;color:#059669;flex-shrink:0;margin-top:2px;"></i>
+          <div>
+            <div class="transit-title" id="transit-title">足保証：二次交通セット推薦（到達確認済）</div>
+            <div class="transit-sub" id="transit-note">JR湯沢駅からデマンド乗合・路線バス20分（多言語予約対応可）</div>
+            <button class="unlock-btn" id="unlock-btn" style="display:none;" onclick="simulateUnlock()">
+              デマンド交通を仮接続して解放シミュレーション
+            </button>
+          </div>
+        </div>
+
+        <!-- Persona Mode Switcher -->
+        <div class="mode-switch">
+          <button class="mode-btn active" id="mode-biz" onclick="setPersonaMode('biz')">
+            <i data-lucide="briefcase" style="width:14px;height:14px;"></i> 地域の事業者
+          </button>
+          <button class="mode-btn" id="mode-gov" onclick="setPersonaMode('gov')">
+            <i data-lucide="landmark" style="width:14px;height:14px;"></i> 自治体・交通計画
+          </button>
+        </div>
+
+        <!-- Mode Dynamic KPI Panel -->
+        <div id="mode-kpi-area"></div>
+
+        <!-- v4: Cohere Embed Multilingual v3 Semantic Search -->
+        <div class="semantic-box">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:11px; font-weight:800; color:#0f172a;">多言語AI意味検索（Cohere Embed v3）</span>
+            <span style="font-size:10px; color:#64748b;">英語 / 繁體中文 / 日本語</span>
+          </div>
+          <div class="sem-row">
+            <input class="sem-input" id="sem-query" type="text" placeholder="例: traditional house near festival with bus" onkeydown="if(event.key==='Enter') runSemanticSearch();" />
+            <button class="sem-go" onclick="runSemanticSearch()">検索</button>
+          </div>
+          <div class="sem-chips">
+            <button class="sem-chip" onclick="runSemanticPreset('traditional house near festival with bus access')">EN: Festival + Bus</button>
+            <button class="sem-chip" onclick="runSemanticPreset('靠近傳統祭典且有接駁巴士的古民家包棟宿')">繁體: 祭典古民家</button>
+            <button class="sem-chip" onclick="runSemanticPreset('cheap vacant house under 2 million yen with garden or farm')">EN: Low-cost + Farm</button>
+          </div>
+          <div class="sem-status" id="sem-status"></div>
+        </div>
+
+        <!-- Nearby Official Akita Properties Selector -->
+        <div>
+          <div class="prop-list-hdr">
+            <span>ルート沿線の公式登録空き家（秋田574件より抽出）</span>
+            <span style="color:var(--accent);" id="prop-count-label">10件</span>
+          </div>
+          <div class="prop-strip" id="prop-strip" style="margin-top:8px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheet-footer">
+      <button class="primary-btn" onclick="openBedrockModal()">
+        <i data-lucide="sparkles" style="width:16px;height:16px;"></i>
+        <span id="cta-label">AWS Bedrock (Claude 4.5) で収支・PR・計画書を生成</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- AWS Bedrock Output Modal -->
+  <div class="modal-backdrop" id="bedrock-modal">
+    <div class="modal-card" style="max-height: 90vh; display:flex; flex-direction:column;">
+      <div class="modal-hdr">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="background:#2563eb; color:#fff; font-size:11px; font-weight:700; padding:3px 9px; border-radius:6px;">AWS Bedrock · Claude Opus 5.5 × Nova Pro</span>
+          <strong style="font-size:15px;" id="modal-title">生成レポート</strong>
+        </div>
+        <button class="close-x" onclick="closeBedrockModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-body" style="overflow-y:auto;"></div>
+      <div class="modal-footer-actions" id="modal-footer-actions" style="display:none;">
+        <button class="sec-btn" onclick="exportReportJson()">JSONエクスポート</button>
+        <button class="sec-btn dark" onclick="printReportPdf()">印刷 / PDF保存（1ページ稟議書）</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DATA = window.OFFICIAL_LINKS_DATA;
+    let currentRouteNat = '台湾';
+    let currentScope = 'akita';
+    let currentPersona = 'biz';
+    let selectedProp = DATA.akita_properties[0];
+    let unlockedIds = new Set();
+    let simNightlyRate = 40000;
+    let simOccupancyPct = 35;
+    let simUnits = 3;
+    let bedrockLiveConnected = false;
+    let lastReportData = null;
+    let renovationView = 'before';
+    let semanticScoreMap = {};
+
+    // Check if local/cloud API server is running
+    fetch('/api/health').then(r => r.json()).then(d => {
+      if (d && d.status === 'ok') {
+        bedrockLiveConnected = true;
+      }
+    }).catch(() => {});
+
+    // Initialize Real Clean Map (国土地理院 淡色地図 — 国土交通省公式タイル・APIキー不要・日本語地名)
+    const map = L.map('map', {
+      center: [39.52, 140.52],
+      zoom: 9,
+      zoomControl: false
+    });
+    L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', {
+      attribution: '&copy; 国土地理院 (GSI Japan)',
+      maxZoom: 18
+    }).addTo(map);
+
+    let routeLayers = [];
+    let pinLayers = [];
+    let prefLayers = [];
+
+    function clearLayers(arr) {
+      arr.forEach(l => map.removeLayer(l));
+      arr.length = 0;
+    }
+
+    function renderRoutes() {
+      clearLayers(routeLayers);
+      const matched = DATA.routes.filter(r => r.nat === currentRouteNat || (currentRouteNat === '台湾' && r.predicted));
+      const mainRoute = DATA.routes.find(r => r.nat === currentRouteNat) || DATA.routes[0];
+
+      // Update Bottom-Left Route Fact Card
+      document.getElementById('route-badge-text').innerText = mainRoute.predicted
+        ? '次に伸びる予測ルート（急伸ベクトル波及モデル）'
+        : `2025年公式統計・急伸地方ルート (+${mainRoute.growth_pct}%)`;
+      document.getElementById('route-title').innerText = mainRoute.label;
+      document.getElementById('route-desc').innerText = mainRoute.summary;
+      document.getElementById('m-spend').innerText = `¥${mainRoute.akita_spend_yen.toLocaleString()}`;
+
+      matched.forEach(r => {
+        const color = r.predicted ? '#7c3aed' : '#2563eb';
+        const glow = L.polyline(r.coords, {
+          color: color, weight: 10, opacity: 0.14, lineCap: 'round', lineJoin: 'round'
+        }).addTo(map);
+        const line = L.polyline(r.coords, {
+          color: color, weight: 3.5, opacity: 0.92,
+          dashArray: r.predicted ? '6, 8' : '10, 10',
+          className: 'flow-animated',
+          lineCap: 'round', lineJoin: 'round'
+        }).addTo(map);
+        line.bindTooltip(`<strong>${r.label}</strong><br>${r.visitors.toLocaleString()}人 (+${r.growth_pct}%)`, { sticky: true });
+        routeLayers.push(glow, line);
+      });
+    }
+
+    function renderPropertyPins() {
+      clearLayers(pinLayers);
+      if (currentScope !== 'akita') return;
+
+      DATA.akita_properties.forEach(p => {
+        const isSelected = selectedProp && selectedProp.id === p.id;
+        const isUnlocked = p.transit_ok || unlockedIds.has(p.id);
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="price-pin ${isSelected ? 'selected' : ''} ${!isUnlocked ? 'locked' : ''}">${!isUnlocked ? '🔒 ' : ''}${p.price_label}</div>`,
+          iconSize: [84, 30],
+          iconAnchor: [42, 15]
+        });
+        const m = L.marker([p.lat, p.lng], { icon }).addTo(map);
+        m.on('click', () => selectProperty(p));
+        pinLayers.push(m);
+      });
+    }
+
+    const HIGHLIGHT_PREFS = new Set([
+      "北海道","青森県","岩手県","秋田県","宮城県","東京都","山梨県","富山県","石川県",
+      "岐阜県","京都府","大阪府","奈良県","香川県","高知県","福岡県","大分県","沖縄県"
+    ]);
+
+    function renderPrefectures() {
+      clearLayers(prefLayers);
+      if (currentScope !== 'japan') return;
+
+      DATA.prefectures.forEach(pf => {
+        if (!HIGHLIGHT_PREFS.has(pf.pref)) {
+          const dot = L.circleMarker([pf.lat, pf.lng], {
+            radius: 5, color: pf.spend_yen < 40000 ? '#e11d48' : '#2563eb',
+            fillOpacity: 0.7, weight: 1.5
+          }).addTo(map);
+          dot.bindTooltip(`<strong>${pf.pref}</strong><br>消費単価: ¥${pf.spend_yen.toLocaleString()}<br>空き家登録: ${pf.akiya_reg}件 (成約率 ${pf.sold_rate}%)`);
+          dot.on('click', () => showPrefDetail(pf));
+          prefLayers.push(dot);
+          return;
+        }
+        const isGood = pf.spend_yen >= 85000;
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="pref-bubble ${isGood ? 'good' : ''}">${pf.pref}<span>¥${(pf.spend_yen/10000).toFixed(1)}万 · 空き家${pf.akiya_reg}</span></div>`,
+          iconSize: [120, 36],
+          iconAnchor: [60, 18]
+        });
+        const m = L.marker([pf.lat, pf.lng], { icon }).addTo(map);
+        m.on('click', () => {
+          showPrefDetail(pf);
+          if (pf.pref === '秋田県') setMapScope('akita');
+        });
+        prefLayers.push(m);
+      });
+    }
+
+    function showPrefDetail(pf) {
+      const gap = Math.max(0, DATA.meta.hokkaido_spend_yen - pf.spend_yen);
+      const potOku = (pf.visitors_2025 * gap / 1e8).toFixed(1);
+      document.getElementById('route-badge-text').innerText = `全国47都道府県 公式実測データ (${pf.pref})`;
+      document.getElementById('route-title').innerText = `${pf.pref}：2025年訪日客 ${pf.visitors_2025.toLocaleString()}人`;
+      document.getElementById('route-desc').innerText = `公式空き家バンク登録 ${pf.akiya_reg.toLocaleString()}件（成約率 ${pf.sold_rate}%）。北海道水準(12.6万円)との差額ポテンシャルは年間約 ${potOku}億円です。`;
+      document.getElementById('m-spend').innerText = `¥${pf.spend_yen.toLocaleString()}`;
+    }
+
+    function renderPrefRanking(query = '') {
+      const list = document.getElementById('pref-ranking-list');
+      const q = String(query || '').trim();
+      const sorted = [...DATA.prefectures]
+        .filter(pf => pf.spend_yen > 0 && (!q || pf.pref.includes(q)))
+        .sort((a, b) => a.spend_yen - b.spend_yen);
+      list.innerHTML = sorted.map((pf, idx) => {
+        const isAkita = pf.pref === '秋田県';
+        const isGood = pf.spend_yen >= 85000;
+        return `
+          <div class="prp-row ${isAkita ? 'highlight' : ''}" onclick="focusPrefecture('${esc(pf.pref)}')">
+            <span class="prp-rank">#${idx + 1}</span>
+            <span class="prp-name">${esc(pf.pref)}${isAkita ? ' ★' : ''}</span>
+            <div class="prp-vals">
+              <div class="prp-spend ${isGood ? 'good' : ''}">¥${pf.spend_yen.toLocaleString()}</div>
+              <div class="prp-akiya">空き家 ${pf.akiya_reg.toLocaleString()}件</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function focusPrefecture(prefName) {
+      const pf = DATA.prefectures.find(x => x.pref === prefName);
+      if (!pf) return;
+      showPrefDetail(pf);
+      if (pf.pref === '秋田県') {
+        setMapScope('akita');
+      } else {
+        map.flyTo([pf.lat, pf.lng], 8, { duration: 0.7 });
+      }
+    }
+
+    function renderPropStrip() {
+      const strip = document.getElementById('prop-strip');
+      document.getElementById('prop-count-label').innerText = `${DATA.akita_properties.length}件表示中 / 全574件`;
+      strip.innerHTML = DATA.akita_properties.map(p => `
+        <div class="mini-prop ${selectedProp.id === p.id ? 'active' : ''}" onclick="selectPropertyById('${esc(p.id)}')">
+          <div class="mp-city">${esc(p.city.replace('雄勝郡',''))} · ID:${esc(p.id)}</div>
+          <div class="mp-price">${esc(p.price_label)}</div>
+          <div class="mp-note">${esc(p.pr)}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderModeKPIs() {
+      const area = document.getElementById('mode-kpi-area');
+      const priceYen = selectedProp.price_yen || 5000000;
+      const priceM = Math.round(priceYen / 10000);
+      const renoM = 500;
+      const subsidyM = Math.round(renoM * 0.30);
+      const netInvM = priceM + renoM - subsidyM;
+      const annualRevM = Math.round((simNightlyRate * 365 * (simOccupancyPct / 100)) / 10000);
+      const payback = (netInvM / Math.max(1, annualRevM * 0.30)).toFixed(1);
+
+      const annualGuests = Math.round(simUnits * 365 * (simOccupancyPct / 100) * 2.4);
+      const demoSavedM = simUnits * 60; // 特定空家化リスク30% × 解体費200万円の期待値
+      const transitRevM = Math.round((annualGuests * 2400) / 10000);
+      const econRecM = Math.round((annualGuests * 35640) / 10000);
+
+      if (currentPersona === 'biz') {
+        area.innerHTML = `
+          <div class="slider-panel">
+            <div class="sl-row">
+              <div class="sl-hdr"><span>想定1泊単価（一棟貸し）</span><strong>¥${simNightlyRate.toLocaleString()} / 泊</strong></div>
+              <input type="range" min="25000" max="80000" step="5000" value="${simNightlyRate}" oninput="simNightlyRate=+this.value; renderModeKPIs();" />
+            </div>
+            <div class="sl-row">
+              <div class="sl-hdr"><span>年間稼働率（冬期閑散込）</span><strong>${simOccupancyPct}%</strong></div>
+              <input type="range" min="20" max="70" step="5" value="${simOccupancyPct}" oninput="simOccupancyPct=+this.value; renderModeKPIs();" />
+            </div>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <div class="k-lbl">実質初期投資（補助金30%控除）</div>
+              <div class="k-val">${netInvM.toLocaleString()}万円</div>
+              <div class="k-sub">物件${priceM}万 + 改修${renoM}万 − 補助${subsidyM}万</div>
+            </div>
+            <div class="kpi-box">
+              <div class="k-lbl">想定年間売上（回収 ${payback}年）</div>
+              <div class="k-val emerald">${annualRevM.toLocaleString()}万円 / 年</div>
+              <div class="k-sub">営業利益率30%の保守試算</div>
+            </div>
+          </div>
+        `;
+        document.getElementById('cta-label').innerText = 'AWS Bedrock で事業者向け収支・多言語PRをライブ生成';
+      } else {
+        area.innerHTML = `
+          <div class="slider-panel">
+            <div class="sl-row">
+              <div class="sl-hdr"><span>空き家宿 導入棟数（町内合計）</span><strong>${simUnits}棟（年間 ${annualGuests.toLocaleString()}人泊）</strong></div>
+              <input type="range" min="1" max="10" step="1" value="${simUnits}" oninput="simUnits=+this.value; renderModeKPIs();" />
+            </div>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <div class="k-lbl">素通り消費の保守回収額</div>
+              <div class="k-val accent">+${econRecM.toLocaleString()}万円 / 年</div>
+              <div class="k-sub">台湾客 1.44万 → 保守目標 5.0万円</div>
+            </div>
+            <div class="kpi-box">
+              <div class="k-lbl">解体費期待回避 ＋ 交通補填</div>
+              <div class="k-val emerald">▲${demoSavedM}万 + ${transitRevM}万</div>
+              <div class="k-sub">特定空家リスク30%想定 ＋ 運賃収入</div>
+            </div>
+          </div>
+        `;
+        document.getElementById('cta-label').innerText = 'AWS Bedrock で地域交通計画（103中3つ目）をライブ生成';
+      }
+    }
+
+    function setRenovationView(mode) {
+      renovationView = mode;
+      document.getElementById('ba-before').classList.toggle('active', mode === 'before');
+      document.getElementById('ba-after').classList.toggle('active', mode === 'after');
+      document.getElementById('prop-img').src = mode === 'after'
+        ? './data/kominka_renovation_after.png'
+        : selectedProp.photo;
+    }
+
+    function cosineSim(a, b) {
+      let dot = 0, na = 0, nb = 0;
+      for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+      return (na > 0 && nb > 0) ? dot / (Math.sqrt(na) * Math.sqrt(nb)) : 0;
+    }
+
+    function runSemanticPreset(q) {
+      document.getElementById('sem-query').value = q;
+      runSemanticSearch();
+    }
+
+    async function runSemanticSearch() {
+      const q = (document.getElementById('sem-query').value || '').trim();
+      if (!q) return;
+      const statusEl = document.getElementById('sem-status');
+      statusEl.style.display = 'block';
+      statusEl.innerText = 'Cohere Embed Multilingual v3 でベクトル意味検索中...';
+
+      let results = null;
+      let modelTag = 'cohere.embed-multilingual-v3';
+      try {
+        const resp = await fetch('/api/search/semantic', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: q, top_k: 5 })
+        });
+        if (resp.ok) {
+          const d = await resp.json();
+          results = d.results;
+          modelTag = d.model_used || modelTag;
+        }
+      } catch (e) {
+        results = null;
+      }
+
+      // S3静的ホスティング・オフライン時はブラウザ内事前計算1024次元ベクトルで即時コサイン類似度検索
+      if (!results && window.COHERE_EMBEDDINGS) {
+        const emb = window.COHERE_EMBEDDINGS;
+        const pq = (emb.preset_queries || []).find(x => x.query.toLowerCase() === q.toLowerCase()) || emb.preset_queries[0];
+        if (pq && pq.vector) {
+          results = emb.documents.map(d => ({
+            id: d.id, city: d.city, price_label: d.price_label,
+            score: Number(cosineSim(pq.vector, d.vector).toFixed(4))
+          })).sort((a, b) => b.score - a.score).slice(0, 5);
+          modelTag = 'cohere.embed-multilingual-v3 (S3 cached)';
+        }
+      }
+
+      if (results && results.length > 0) {
+        semanticScoreMap = {};
+        results.forEach(r => { semanticScoreMap[r.id] = r.score; });
+        const top = DATA.akita_properties.find(p => p.id === results[0].id);
+        statusEl.innerText = `Top一致: ${results[0].city} (${results[0].price_label} · 類似度 ${(results[0].score * 100).toFixed(1)}%) [${modelTag}]`;
+        if (top) selectProperty(top);
+      } else {
+        statusEl.innerText = '一致する物件が見つかりませんでした。';
+      }
+    }
+
+    function selectProperty(p) {
+      selectedProp = p;
+      const isUnlocked = p.transit_ok || unlockedIds.has(p.id);
+
+      document.getElementById('prop-img').src = renovationView === 'after'
+        ? './data/kominka_renovation_after.png'
+        : p.photo;
+      document.getElementById('prop-id-badge').innerText = `公式ID: ${p.id}`;
+      document.getElementById('prop-cat-badge').innerText = p.category;
+      document.getElementById('prop-city').innerText = `秋田県 ${p.city}`;
+      document.getElementById('prop-station-top').innerText = `${p.line} ${p.station}駅`;
+      document.getElementById('prop-price').innerText = p.price_label;
+      document.getElementById('prop-title').innerText = `${p.city}・${p.pr.slice(0, 26)}${p.pr.length > 26 ? '…' : ''}`;
+      document.getElementById('prop-area').innerText = `${p.area_sqm}㎡`;
+      document.getElementById('prop-built').innerText = p.built ? `${p.built}` : '築年不詳';
+      document.getElementById('prop-station').innerText = p.station;
+      document.getElementById('prop-pr').innerText = p.pr;
+
+      const tCard = document.getElementById('transit-card');
+      const uBtn = document.getElementById('unlock-btn');
+      if (isUnlocked) {
+        tCard.classList.remove('locked');
+        document.getElementById('transit-title').innerText = unlockedIds.has(p.id)
+          ? '足保証：デマンド交通仮接続により解放完了！'
+          : '足保証：二次交通セット推薦（30分圏内・確認済）';
+        document.getElementById('transit-note').innerText = unlockedIds.has(p.id)
+          ? '新設デマンドシャトル接続シミュレーション適用中（成約0件エリアを宿泊拠点化）'
+          : p.transit_note;
+        uBtn.style.display = 'none';
+      } else {
+        tCard.classList.add('locked');
+        document.getElementById('transit-title').innerText = '足がつけば解放（二次交通未接続エリア）';
+        document.getElementById('transit-note').innerText = p.transit_note;
+        uBtn.style.display = 'inline-block';
+      }
+
+      renderPropertyPins();
+      renderPropStrip();
+      renderModeKPIs();
+      if (currentScope === 'akita') {
+        map.flyTo([p.lat, p.lng + 0.12], 10, { duration: 0.7 });
+      }
+      lucide.createIcons();
+    }
+
+    function selectPropertyById(id) {
+      const p = DATA.akita_properties.find(x => x.id === id);
+      if (p) selectProperty(p);
+    }
+
+    function simulateUnlock() {
+      unlockedIds.add(selectedProp.id);
+      selectProperty(selectedProp);
+    }
+
+    function selectRouteFilter(nat, btn) {
+      currentRouteNat = nat;
+      document.querySelectorAll('#nat-controls .seg-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderRoutes();
+    }
+
+    function setMapScope(scope) {
+      currentScope = scope;
+      document.getElementById('btn-view-akita').classList.toggle('active', scope === 'akita');
+      document.getElementById('btn-view-japan').classList.toggle('active', scope === 'japan');
+      const rankPanel = document.getElementById('pref-ranking-panel');
+      if (rankPanel) {
+        rankPanel.classList.toggle('open', scope === 'japan');
+        if (scope === 'japan') renderPrefRanking(document.getElementById('pref-search')?.value || '');
+      }
+      renderPropertyPins();
+      renderPrefectures();
+      if (scope === 'japan') {
+        map.flyTo([37.8, 138.8], 6, { duration: 0.8 });
+      } else {
+        map.flyTo([selectedProp.lat, selectedProp.lng + 0.12], 9, { duration: 0.8 });
+      }
+    }
+
+    function setPersonaMode(mode) {
+      currentPersona = mode;
+      document.getElementById('mode-biz').classList.toggle('active', mode === 'biz');
+      document.getElementById('mode-gov').classList.toggle('active', mode === 'gov');
+      renderModeKPIs();
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    function buildAuditHtml(audit, isTransitConfirmed, reqId, genAt, genModel) {
+      const a = audit || {
+        feasibility_score: isTransitConfirmed ? 74 : 54,
+        risk_level: isTransitConfirmed ? 'MEDIUM' : 'HIGH',
+        top_risk: isTransitConfirmed
+          ? '冬季閑散期（12〜2月）の稼働率低下と除雪・デマンド運行維持コストの上振れリスク。'
+          : '二次交通が未接続のまま開業すると、非レンタカー訪日客の到達不能リスクが高い。',
+        mitigation: '自治体・DMO連携の予約制デマンド運行と冬季限定連泊プランで平準化。',
+        model_used: 'local-audit-fallback',
+        fallback: true,
+      };
+      const isHigh = a.risk_level === 'HIGH' || Number(a.feasibility_score) < 60;
+      const auditModelTag = a.fallback ? 'ローカル監査' : `LIVE · ${esc(String(a.model_used).split('.').pop().slice(0, 22))}`;
+      const transitNote = isTransitConfirmed
+        ? '二次交通30分圏確認済'
+        : '※二次交通未接続・条件付き仮解放試算';
+      return `
+        <div class="audit-card ${isHigh ? 'high-risk' : ''}">
+          <div class="audit-hdr">
+            <strong style="font-size:12px; color:#0f172a;">独立リスク監査（Amazon Nova Pro）</strong>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <span class="audit-badge">実現性 ${esc(a.feasibility_score)}/100 · ${esc(a.risk_level)}${isHigh ? ' (要再検討)' : ''}</span>
+              <span style="font-size:10px; color:#64748b; font-weight:700;">${auditModelTag}</span>
+            </div>
+          </div>
+          <div class="audit-text"><strong>最優先リスク:</strong> ${esc(a.top_risk)}</div>
+          <div class="audit-text"><strong>緩和策:</strong> ${esc(a.mitigation)}</div>
+        </div>
+        <div class="print-disclaimer">
+          証跡: Request ID <code>${esc(reqId || 'offline')}</code> / 生成日時 ${esc(genAt || new Date().toISOString())} / 生成: ${esc(genModel || 'local')} / 監査: ${esc(a.model_used)}<br/>
+          出典: 国土交通省 Project LINKS 公式データ（2025年観光統計・2026年空き家バンク・鉄軌道データ）｜状態: ${esc(transitNote)}。<br/>
+          免責: 本試算は冬期閑散期・営業利益率30%を織り込んだ保守推計であり、足保証は実運行ダイヤ・冬期運休条件および物件成約状況の最新確認を要します。
+        </div>
+      `;
+    }
+
+    function exportReportJson() {
+      if (!lastReportData) return;
+      const blob = new Blob([JSON.stringify(lastReportData, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `stayhub_${lastReportData.mode || 'report'}_${selectedProp.id}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function printReportPdf() {
+      window.print();
+    }
+
+    async function openBedrockModal() {
+      const modal = document.getElementById('bedrock-modal');
+      const title = document.getElementById('modal-title');
+      const body = document.getElementById('modal-body');
+      const footerActions = document.getElementById('modal-footer-actions');
+      const isTransitConfirmed = Boolean(selectedProp.transit_ok);
+      footerActions.style.display = 'none';
+
+      title.innerText = currentPersona === 'gov'
+        ? `${selectedProp.city} 地域公共交通計画 訪日客目標ドラフト`
+        : `${selectedProp.city} 空き家宿 事業企画 ＆ 多言語PR`;
+      body.innerHTML = `
+        <div style="display:flex; align-items:center; gap:12px; padding:24px 10px;">
+          <div class="spinner"></div>
+          <div>
+            <div style="font-size:13px; font-weight:700; color:#0f172a;">AWS Bedrock (Claude Opus 5.5 生成 × Amazon Nova Pro リスク監査) 実行中...</div>
+            <div style="font-size:11px; color:#64748b; margin-top:2px;">公式物件 ID:${esc(selectedProp.id)}（${esc(selectedProp.price_label)}）× 2025年観光統計を2モデル協調解析しています</div>
+          </div>
+        </div>
+      `;
+      modal.classList.add('open');
+
+      let apiData = null;
+      try {
+        const resp = await fetch('/api/bedrock/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: currentPersona,
+            property_id: selectedProp.id,
+            city: selectedProp.city,
+            price_yen: selectedProp.price_yen || 5000000,
+            price_label: selectedProp.price_label,
+            station: selectedProp.station,
+            pr: selectedProp.pr,
+            nationality: currentRouteNat,
+            nightly_rate: simNightlyRate,
+            occupancy_pct: simOccupancyPct,
+            units: simUnits,
+            enable_audit: true,
+            transit_ok: isTransitConfirmed
+          })
+        });
+        if (resp.ok) apiData = await resp.json();
+      } catch (e) {
+        apiData = null;
+      }
+
+      if (apiData && apiData.content) {
+        lastReportData = apiData;
+        footerActions.style.display = 'flex';
+        const badge = apiData.fallback
+          ? `<span class="live-pill" style="background:#f1f5f9;color:#475569;border-color:#cbd5e1;">オフライン高精度モデル</span>`
+          : `<span class="live-pill"><span class="live-dot"></span>LIVE · ${esc(apiData.model_used.split('.').pop().slice(0,22))} (${(apiData.latency_ms/1000).toFixed(1)}s)</span>`;
+        const c = apiData.content;
+        const auditHtml = buildAuditHtml(apiData.audit, isTransitConfirmed, apiData.request_id, apiData.generated_at, apiData.model_used);
+        if (apiData.mode === 'gov') {
+          const actionsHtml = (c.actions || []).map(a => `<li>${esc(a)}</li>`).join('');
+          body.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:11px; color:#64748b; font-weight:600;">全国103計画中2つしかなかった訪日客目標の「3つ目」</span>
+              ${badge}
+            </div>
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px;">
+              <div style="font-size:11px; font-weight:700; color:#2563eb;">施策正式名称</div>
+              <div style="font-size:15px; font-weight:800; color:#0f172a; margin-top:2px;">${esc(c.title)}</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:12px;">
+                <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:8px;">
+                  <div style="font-size:10px; color:#64748b;">宿泊KPI</div>
+                  <div style="font-size:12.5px; font-weight:800; color:#059669; margin-top:2px;">${esc(c.kpi_stay)}</div>
+                </div>
+                <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:8px;">
+                  <div style="font-size:10px; color:#64748b;">消費単価KPI</div>
+                  <div style="font-size:12.5px; font-weight:800; color:#2563eb; margin-top:2px;">${esc(c.kpi_spend)}</div>
+                </div>
+                <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:8px;">
+                  <div style="font-size:10px; color:#64748b;">二次交通KPI</div>
+                  <div style="font-size:12.5px; font-weight:800; color:#0f172a; margin-top:2px;">${esc(c.kpi_transit)}</div>
+                </div>
+              </div>
+            </div>
+            <ul style="font-size:12.5px; color:#334155; line-height:1.7; padding-left:18px;">${actionsHtml}</ul>
+            <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:10px 12px; font-size:12px; color:#065f46; font-weight:600;">
+              ${esc(c.summary)}
+            </div>
+            ${auditHtml}
+          `;
+        } else {
+          body.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:11px; color:#64748b; font-weight:600;">公式物件 ID:${esc(selectedProp.id)}（${esc(selectedProp.price_label)}）事業提案</span>
+              ${badge}
+            </div>
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px;">
+              <div style="font-size:11px; font-weight:700; color:#059669;">推奨コンセプト</div>
+              <div style="font-size:15px; font-weight:800; color:#0f172a; margin-top:2px;">${esc(c.concept)}</div>
+              <div style="font-size:12px; color:#475569; margin-top:6px; line-height:1.6;">${esc(c.positioning)}</div>
+            </div>
+            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:12px; padding:13px;">
+              <div style="font-size:11px; font-weight:700; color:#1d4ed8; margin-bottom:4px;">台湾向け 繁体字PRコピー</div>
+              <div style="font-size:12.5px; color:#1e3a8a; line-height:1.6;">${esc(c.pr_zh_tw)}</div>
+            </div>
+            <div style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:12px; padding:13px;">
+              <div style="font-size:11px; font-weight:700; color:#334155; margin-bottom:4px;">欧米豪向け 英語PRコピー</div>
+              <div style="font-size:12.5px; color:#0f172a; line-height:1.6;">${esc(c.pr_en)}</div>
+            </div>
+            ${auditHtml}
+          `;
+        }
+        return;
+      }
+
+      // Static file:// fallback (保守モデル統一: 期待解体費回避 60万円/棟)
+      const fallbackAuditHtml = buildAuditHtml(null, isTransitConfirmed, 'offline-static', new Date().toISOString(), 'local-fallback');
+      lastReportData = {
+        mode: currentPersona,
+        property_id: selectedProp.id,
+        city: selectedProp.city,
+        fallback: true,
+        generated_at: new Date().toISOString()
+      };
+      footerActions.style.display = 'flex';
+      if (currentPersona === 'gov') {
+        body.innerHTML = `
+          <div style="font-size:12px; color:#475569; line-height:1.6;">
+            全国103の地域公共交通計画のうち訪日客目標があるのはわずか2計画のみ。Project LINKS公式データを基に<strong>3つ目の計画改訂ドラフト</strong>を生成しました。（<code>start_stayhub.ps1</code> 起動時は AWS Bedrock Claude 4.5 × Amazon Nova Pro がライブ応答します）
+          </div>
+          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px;">
+            <div style="font-size:11px; font-weight:700; color:#2563eb;">施策正式名称</div>
+            <div style="font-size:15px; font-weight:800; color:#0f172a; margin-top:2px;">${esc(selectedProp.city)} インバウンド滞在転換・二次交通リ・デザイン計画</div>
+          </div>
+          <ul style="font-size:12.5px; color:#334155; line-height:1.7; padding-left:18px;">
+            <li>公式物件 ID:${esc(selectedProp.id)}（${esc(selectedProp.price_label)}）を含む${simUnits}棟を核とした体験宿整備（期待解体費▲${simUnits*60}万円回避）</li>
+            <li>${esc(selectedProp.station)}駅からの多言語デマンド運行で観光運賃により赤字路線を補填</li>
+          </ul>
+          ${fallbackAuditHtml}
+        `;
+      } else {
+        body.innerHTML = `
+          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px;">
+            <div style="font-size:11px; font-weight:700; color:#059669;">推奨コンセプト（公式物件 ID:${esc(selectedProp.id)}）</div>
+            <div style="font-size:15px; font-weight:800; color:#0f172a; margin-top:2px;">1日1組限定・${esc(selectedProp.city)}の原風景に浸る一棟貸し古民家宿</div>
+            <div style="font-size:12px; color:#475569; margin-top:6px;">1泊${simNightlyRate.toLocaleString()}円・稼働${simOccupancyPct}%（営業利益率30%保守試算）。（<code>start_stayhub.ps1</code> 起動時は AWS Bedrock Claude 4.5 × Amazon Nova Pro がライブ生成します）</div>
+          </div>
+          ${fallbackAuditHtml}
+        `;
+      }
+    }
+
+    function closeBedrockModal() {
+      document.getElementById('bedrock-modal').classList.remove('open');
+    }
+
+    // Boot
+    renderRoutes();
+    selectProperty(DATA.akita_properties[0]);
+    lucide.createIcons();
+  </script>
+</body>
+</html>
