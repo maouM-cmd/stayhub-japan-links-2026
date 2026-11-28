@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StayHub Japan v5.0 — Project LINKS ハッカソン プレゼン資料</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Noto+Sans+JP:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --navy: #0f172a; --blue: #2563eb; --emerald: #059669; --rose: #e11d48; --amber: #d97706;
+      --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --muted: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Inter", "Noto Sans JP", sans-serif;
+      background: #0b1120; color: var(--navy);
+      height: 100vh; overflow: hidden; display: flex; flex-direction: column;
+    }
+    .deck-stage {
+      flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px; position: relative;
+    }
+    .slide {
+      display: none; width: min(1240px, 96vw); height: min(698px, 84vh);
+      background: var(--bg); border-radius: 20px; overflow: hidden;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.12);
+      padding: 42px 52px; flex-direction: column; justify-content: space-between; position: relative;
+    }
+    .slide.active { display: flex; animation: fadeIn 0.25s ease; }
+    .slide.dark {
+      background: radial-gradient(circle at 80% 20%, #1e3a8a 0%, #0f172a 62%);
+      color: #fff;
+    }
+    @keyframes fadeIn { from { opacity: 0.4; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .eyebrow {
+      font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--blue); display: inline-flex; align-items: center; gap: 8px;
+    }
+    .dark .eyebrow { color: #38bdf8; }
+    h1 { font-size: 46px; font-weight: 900; line-height: 1.2; letter-spacing: -0.02em; margin-top: 8px; }
+    h2 { font-size: 32px; font-weight: 900; line-height: 1.25; letter-spacing: -0.02em; margin-top: 6px; }
+    .sub { font-size: 16px; color: var(--muted); margin-top: 8px; line-height: 1.55; }
+    .dark .sub { color: #cbd5e1; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: stretch; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px 22px;
+      box-shadow: 0 6px 20px rgba(15,23,42,0.05);
+    }
+    .dark .card { background: rgba(255,255,255,0.07); border-color: rgba(255,255,255,0.14); color: #fff; }
+    .kpi-big { font-size: 42px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .kpi-lbl { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+    .dark .kpi-lbl { color: #94a3b8; }
+    .rose { color: var(--rose); } .blue { color: var(--blue); } .emerald { color: var(--emerald); }
+    .pill {
+      display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
+      background: #eff6ff; color: #1d4ed8;
+    }
+    .dark .pill { background: rgba(56,189,248,0.18); color: #7dd3fc; }
+    .video-shell {
+      background: #020617; border-radius: 16px; overflow: hidden; border: 2px solid #334155;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center;
+      height: 455px;
+    }
+    .video-shell video { width: 100%; height: 100%; object-fit: contain; }
+    .ba-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .ba-box { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); height: 210px; }
+    .ba-box img { width: 100%; height: 100%; object-fit: cover; }
+    .ba-tag {
+      position: absolute; top: 10px; left: 10px; background: rgba(15,23,42,0.82); color: #fff;
+      font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px;
+    }
+    .slide-foot {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 10px;
+    }
+    .dark .slide-foot { color: #94a3b8; border-color: rgba(255,255,255,0.14); }
+    .nav-bar {
+      height: 54px; background: #0f172a; border-top: 1px solid #1e293b;
+      display: flex; align-items: center; justify-content: space-between; padding: 0 24px; color: #cbd5e1;
+    }
+    .nav-btn {
+      border: 1px solid #334155; background: #1e293b; color: #fff; font-family: inherit;
+      font-size: 12px; font-weight: 700; padding: 7px 14px; border-radius: 9px; cursor: pointer;
+    }
+    .nav-btn:hover { background: #334155; }
+    .nav-btn.primary { background: var(--blue); border-color: var(--blue); }
+    .chart-wrap { height: 280px; position: relative; }
+    .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .tbl th, .tbl td { border-bottom: 1px solid var(--border); padding: 9px 10px; text-align: left; }
+    .tbl th { color: var(--muted); font-size: 11.5px; }
+    .tbl td.num { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .cta-link {
+      display: inline-flex; align-items: center; gap: 8px; background: var(--emerald); color: #fff;
+      text-decoration: none; font-weight: 800; font-size: 13px; padding: 9px 16px; border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="deck-stage">
+    <!-- SLIDE 1: COVER -->
+    <section class="slide dark active">
+      <div class="eyebrow">MLIT Project LINKS: POWER of DATA × DATA Hackathon 2026</div>
+      <div style="margin: auto 0;">
+        <span class="pill">訪日客流動 × 空き家バンク × 地域公共交通 × AWS Bedrock</span>
+        <h1 style="margin-top:16px; font-size:54px;">StayHub Japan</h1>
+        <p style="font-size:24px; font-weight:800; color:#38bdf8; margin-top:10px;">
+          訪日客が素通りする町マップ — 来ているのに泊まらない町に、空き家の宿を
+        </p>
+        <p class="sub" style="margin-top:18px; max-width:820px;">
+          全国49,151件の空き家は“負債”ではない。観光流動324,723行のデータが証明する“眠れる国富”であり、StayHubはそれを1枚の稟議書で動かす。
+        </p>
+      </div>
+      <div class="slide-foot">
+        <span>対象: 地域の事業者・空き家バンクを持つ自治体/DMO</span>
+        <span>01 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: HOOK -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">01 · PROBLEM HOOK</div>
+        <h2>来ているのに、泊まらない。</h2>
+        <p class="sub">地方の課題は「人が来ない」ではない。すでに訪日客が急増しているのに、宿と二次交通がなく通過されていることだ。</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <div class="kpi-lbl">2025年 秋田県 訪日訪問者数</div>
+          <div class="kpi-big blue">138,307<span style="font-size:20px;">人</span></div>
+          <p class="sub" style="font-size:13px;">前年比 +17.3% と急伸中（観光庁・Project LINKS公式統計）</p>
+        </div>
+        <div class="card" style="border-color:#fecdd3; background:#fff1f2;">
+          <div class="kpi-lbl" style="color:#be123c;">秋田県 県内消費単価</div>
+          <div class="kpi-big rose">¥25,826</div>
+          <p class="sub" style="font-size:13px; color:#9f1239;"><strong>全国ワースト4位</strong>。北海道（¥125,553）との差は <strong>▲¥99,727</strong>。</p>
+        </div>
+        <div class="card">
+          <div class="kpi-lbl">地域公共交通計画の訪日客目標</div>
+          <div class="kpi-big">2 <span style="font-size:22px; color:#64748b;">/ 103計画</span></div>
+          <p class="sub" style="font-size:13px;">観光・空き家・交通が縦割りのまま、インバウンド需要を取り逃している。</p>
+        </div>
+      </div>
+      <div class="slide-foot">
+        <span>出典: 国土交通省 Project LINKS 2025年観光関連統計データ（324,723行）</span>
+        <span>02 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: REAL DATA -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">02 · EVIDENCE FROM 324,723 ROWS</div>
+        <h2>台湾客は過半数なのに、1.44万円で素通りしている</h2>
+        <p class="sub">東京・京都・大阪を通らない「急伸地方ルート」で秋田は通過点になり、消費と宿泊が隣県へ流出。</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="kpi-lbl">県内消費単価の実測比較（2025年公式統計）</div>
+          <div class="chart-wrap"><canvas id="chartSpend"></canvas></div>
+        </div>
+        <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+          <div>
+            <span class="pill" style="background:#fff1f2; color:#be123c;">全国6位・8位の急伸ルート（2024同期比）</span>
+            <h3 style="font-size:20px; margin-top:12px;">台湾：岩手・宮城 → 秋田 → 青森</h3>
+            <table class="tbl" style="margin-top:12px;">
+              <tr><th>指標（公式実測値）</th><th style="text-align:right;">数値</th></tr>
+              <tr><td>台湾客の秋田訪問数（過半数）</td><td class="num">70,646 人</td></tr>
+              <tr><td>秋田 → 青森 移動の伸び率</td><td class="num rose">+236.5%（全国6位）</td></tr>
+              <tr><td>秋田 → 岩手 移動の伸び率</td><td class="num rose">+231.8%（全国8位）</td></tr>
+              <tr><td>台湾客の秋田県内消費単価</td><td class="num rose">¥14,360</td></tr>
+              <tr><td>岩手 → 秋田ルート上の消費</td><td class="num rose">わずか ¥5,000</td></tr>
+            </table>
+          </div>
+          <div style="font-size:12px; color:#475569; background:#f1f5f9; padding:10px 12px; border-radius:10px;">
+            ※全数値は DeepSeek-R1 による論理・数式検算 PASS 済み。
+          </div>
+        </div>
+      </div>
+      <div class="slide-foot">
+        <span>出典: 05_inbound_shouhidoukou_2houmontodoufukenkan_houmonshasuu.csv / 07_shouhidoukou.csv</span>
+        <span>03 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: SOLUTION LOGIC -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">03 · CORE LOGIC (DATA × DATA)</div>
+        <h2>「負債 × 負債 ＝ 資産」への構造転換</h2>
+        <p class="sub">観光客向け予約アプリではない。供給側（地域の事業者・自治体）の意思決定を動かす B2B / B2G 基盤。</p>
+      </div>
+      <div class="grid-3">
+        <div class="card" style="border-top:4px solid var(--blue);">
+          <div class="pill">STEP 1 · マクロ発見</div>
+          <h3 style="margin-top:10px; font-size:18px;">急伸素通りルートを特定</h3>
+          <p class="sub" style="font-size:13px;">ゼロから誘客せず、すでに通過が急増中のFITリピーター層（台湾+236.5%等）に絞って狙う。</p>
+        </div>
+        <div class="card" style="border-top:4px solid var(--emerald);">
+          <div class="pill" style="background:#ecfdf5; color:#047857;">STEP 2 · ミクロ結合</div>
+          <h3 style="margin-top:10px; font-size:18px;">実在空き家 × 足保証</h3>
+          <p class="sub" style="font-size:13px;">空き家バンク49,151件（例：羽後町500万円・西馬音内盆踊り隣）に二次交通（デマンド・鉄道）をセット推薦。未接続の男鹿市（成約0件）はロック解放試算。</p>
+        </div>
+        <div class="card" style="border-top:4px solid var(--navy);">
+          <div class="pill" style="background:#f1f5f9; color:#0f172a;">STEP 3 · 意思決定</div>
+          <h3 style="margin-top:10px; font-size:18px;">1枚の稟議書で即実行</h3>
+          <p class="sub" style="font-size:13px;">事業者は融資稟議書＆多言語PR、自治体は「103中3つ目」の交通計画起案書をA4 1ページPDFで即出力。</p>
+        </div>
+      </div>
+      <div class="slide-foot">
+        <span>空き家維持費と赤字路線バスという2つの財政赤字を、インバウンド滞在消費で同時相殺する</span>
+        <span>04 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: LIVE DEMO VIDEO EMBEDDED -->
+    <section class="slide dark">
+      <div style="display:flex; justify-content:space-between; align-items:flex-end;">
+        <div>
+          <div class="eyebrow">04 · LIVE PRODUCT DEMO VIDEO</div>
+          <h2 style="color:#fff;">実機デモ動画：6ステップで稟議書まで一気通貫</h2>
+        </div>
+        <a class="cta-link" href="./index.html" target="_blank">実機アプリを開く ↗</a>
+      </div>
+      <div class="video-shell">
+        <video id="demo-video" controls muted loop playsinline preload="metadata">
+          <source src="./data/stayhub_demo.mp4" type="video/mp4" />
+          お使いのブラウザは動画再生に対応していません。
+        </video>
+      </div>
+      <div class="slide-foot">
+        <span>録画内容: 全国47都道府県比較 → 秋田羽後町500万円 → Stability AIリノベ → Cohere繁体字検索 → 男鹿市解放 → Opus 5.5×Nova Pro稟議書</span>
+        <span>05 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: AWS 4 KILLER FEATURES -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">05 · AWS BEDROCK MULTI-MODEL ARCHITECTURE</div>
+        <h2>AWS 4大キラー機能 — AIの楽観を別AIで潰す</h2>
+      </div>
+      <div class="grid-2">
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div class="card" style="padding:14px 16px;">
+            <strong style="color:var(--blue); font-size:13.5px;">① Claude Opus 5.5 生成 × Amazon Nova Pro 独立リスク監査</strong>
+            <p style="font-size:12px; color:#475569; margin-top:4px;">Opus 5.5が事業・交通計画を起案し、AWS純正のNova Proが「ゴム印禁止」の懐疑的監査官として0–100点・最優先リスク・緩和策を別系統で監査。</p>
+          </div>
+          <div class="card" style="padding:14px 16px;">
+            <strong style="color:var(--emerald); font-size:13.5px;">② Cohere Embed Multilingual v3 多言語意味検索</strong>
+            <p style="font-size:12px; color:#475569; margin-top:4px;">日本語の公式空き家・交通データを1024次元ベクトル化。英語・繁体字の自然文から即座に最適物件を抽出。</p>
+          </div>
+          <div class="card" style="padding:14px 16px;">
+            <strong style="color:var(--navy); font-size:13.5px;">③ DeepSeek-R1 全数検算 ＆ 1ページ印刷PDF稟議書</strong>
+            <p style="font-size:12px; color:#475569; margin-top:4px;">全公式数値・保守試算をDeepSeek-R1で検算PASS。決裁印欄・Request ID・運行条件免責をA4 1枚に封入。</p>
+          </div>
+        </div>
+        <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+          <div>
+            <strong style="color:var(--amber); font-size:13.5px;">④ Stability AI (control-structure) リノベ Before / After 予想図</strong>
+            <p style="font-size:12px; color:#475569; margin-top:4px; margin-bottom:10px;">元の屋根・木造構造を保ったまま一棟貸し古民家宿への改装イメージを実機生成し、所有者・議会の合意形成を加速。</p>
+          </div>
+          <div class="ba-grid">
+            <div class="ba-box"><img src="./data/kominka_hero.jpg" alt="Before" /><span class="ba-tag">Before（現状）</span></div>
+            <div class="ba-box"><img src="./data/kominka_renovation_after.png" alt="After" /><span class="ba-tag" style="background:#059669;">After（Stability AI生成）</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="slide-foot">
+        <span>TDD/E2E 自動テスト 全14件 PASSED（Live Opus 5.5・Nova Pro・Cohere v3・Stability AI すべて実機検証済）</span>
+        <span>06 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: BUSINESS MATH -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">06 · CONSERVATIVE BUSINESS MODEL</div>
+        <h2>冬期閑散込（稼働35%）でも、5.5年で投資回収</h2>
+        <p class="sub">あえて厳しい前提（営業利益率30%・冬期含む通年稼働35%）で設計。秋田県羽後町 公式物件 ID:7011765。</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <table class="tbl">
+            <tr><th>項目（事業者保守試算）</th><th style="text-align:right;">金額・指標</th></tr>
+            <tr><td>公式空き家取得費（193.94㎡）</td><td class="num">500 万円</td></tr>
+            <tr><td>古民家リノベーション改修費</td><td class="num">500 万円</td></tr>
+            <tr><td>空き家活用補助金（30%想定）</td><td class="num emerald">▲150 万円</td></tr>
+            <tr><td><strong>実質初期投資額</strong></td><td class="num blue"><strong>850 万円</strong></td></tr>
+            <tr><td>1泊単価 × 365日 × 保守稼働35%</td><td class="num">年商 511 万円</td></tr>
+            <tr><td>年間営業利益（営業利益率30%）</td><td class="num emerald">153.3 万円 / 年</td></tr>
+            <tr><td><strong>投資回収年数</strong></td><td class="num blue"><strong>約 5.5 年</strong></td></tr>
+          </table>
+        </div>
+        <div class="card">
+          <div class="kpi-lbl">3か年損益推移（万円）</div>
+          <div class="chart-wrap"><canvas id="chartBiz"></canvas></div>
+        </div>
+      </div>
+      <div class="slide-foot">
+        <span>画面上のスライダーで1泊単価・稼働率20〜70%のストレステストが可能</span>
+        <span>07 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: MUNICIPALITY MATH -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">07 · PUBLIC FINANCE IMPACT</div>
+        <h2>交通に221万円投じて、3,279万円を町に取り戻す</h2>
+        <p class="sub">自治体モデル（空き家宿3棟・冬期込稼働35%・年間920人泊）。住民の赤字バスと空き家解体費を同時解決。</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="kpi-lbl">自治体インパクト構造（万円 / 年）</div>
+          <div class="chart-wrap"><canvas id="chartGov"></canvas></div>
+        </div>
+        <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+          <table class="tbl">
+            <tr><th>自治体ベネフィット（3棟・年920人泊）</th><th style="text-align:right;">試算額</th></tr>
+            <tr><td>素通り消費の町内回収（1.44万→5.0万）</td><td class="num blue">+3,279 万円 / 年</td></tr>
+            <tr><td>二次交通 運賃収入（赤字路線補填）</td><td class="num emerald">+220.8 万円 / 年</td></tr>
+            <tr><td>特定空家 期待解体費回避（リスク30%×200万）</td><td class="num emerald">▲180 万円</td></tr>
+          </table>
+          <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:12px; padding:14px; font-size:13px; color:#065f46; font-weight:700;">
+            仮に稼働率が25%まで落ちても、解体費回避と運賃補填が残るため自治体の意思決定ラインを割らない堅牢設計。
+          </div>
+        </div>
+      </div>
+      <div class="slide-foot">
+        <span>全国103の地域公共交通計画のうち2つしかなかった訪日客目標の「3つ目」をA4稟議書で起案</span>
+        <span>08 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: NATIONAL SCALE -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">08 · NATIONAL SCALABILITY</div>
+        <h2>全国49,151件へそのまま横展開できるデータ基盤</h2>
+        <p class="sub">観光統計も空き家バンクも全国共通フォーマット。秋田で実証したロジックを47都道府県へ即日展開。</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <div class="kpi-lbl">全国空き家バンク公式データ</div>
+          <div class="kpi-big blue">49,151<span style="font-size:18px;">件</span></div>
+          <p class="sub" style="font-size:13px;">登録32,173件＋成約16,978件。全国47都道府県の比較パネル実装済み。</p>
+        </div>
+        <div class="card">
+          <div class="kpi-lbl">2段階スクリーニング設計</div>
+          <div class="kpi-big emerald">県 → 町</div>
+          <p class="sub" style="font-size:13px;">県単位の急伸ルート（マクロ）で市場を絞り、沿線空き家原文×二次交通（ミクロ）で着地。</p>
+        </div>
+        <div class="card">
+          <div class="kpi-lbl">サーバーレス低コスト運用</div>
+          <div class="kpi-big">S3 + Lambda</div>
+          <p class="sub" style="font-size:13px;">APIキー非露出の静的配信＋AWS Bedrock Lambda互換設計で小規模自治体でも月額数千円から導入可能。</p>
+        </div>
+      </div>
+      <div class="slide-foot">
+        <span>データ粒度ギャップを正直に踏まえた「自治体・DMOの一次意思決定インフラ」</span>
+        <span>09 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: CLOSING & QR -->
+    <section class="slide dark">
+      <div class="eyebrow">09 · CLOSING &amp; TRY IT ON YOUR PHONE</div>
+      <div class="grid-2" style="margin:auto 0; align-items:center;">
+        <div>
+          <h1 style="font-size:38px; line-height:1.3;">
+            全国4万9千件の空き家は“負債”ではない。<br/>
+            <span style="color:#38bdf8;">1枚の稟議書で動かす“眠れる国富”だ。</span>
+          </h1>
+          <p class="sub" style="margin-top:16px;">
+            右のQRコードから、審査員の皆さまのスマートフォンで今すぐ実機アプリと「▶ 発表デモ」をお試しいただけます。
+          </p>
+          <div style="margin-top:20px; font-size:13px; color:#7dd3fc; font-weight:700;">
+            https://maoum-cmd.github.io/stayhub-japan-links-2026/
+          </div>
+        </div>
+        <div style="display:flex; justify-content:center;">
+          <div style="background:#fff; padding:22px; border-radius:22px; text-align:center; color:#0f172a; box-shadow:0 20px 50px rgba(0,0,0,0.4);">
+            <img src="./data/judge_qr.png" width="240" height="240" alt="StayHub Japan QR" style="display:block; border-radius:10px;" />
+            <div style="font-size:13px; font-weight:800; margin-top:10px;">StayHub Japan v5.0 実機デモ</div>
+            <div style="font-size:11px; color:#64748b;">スマホでそのまま操作できます</div>
+          </div>
+        </div>
+      </div>
+      <div class="slide-foot">
+        <span>StayHub Japan — 国土交通省 Project LINKS ハッカソン 2026</span>
+        <span>10 / 10</span>
+      </div>
+    </section>
+  </div>
+
+  <div class="nav-bar">
+    <div style="font-size:12px; font-weight:700;">StayHub Japan v5.0 Pitch Deck <span style="color:#64748b; margin-left:8px;">← / → キーで移動 · F でフルスクリーン</span></div>
+    <div style="display:flex; align-items:center; gap:8px;">
+      <button class="nav-btn" onclick="go(-1)">← 前へ</button>
+      <span id="counter" style="font-size:12px; font-weight:800; min-width:56px; text-align:center;">1 / 10</span>
+      <button class="nav-btn primary" onclick="go(1)">次へ →</button>
+      <button class="nav-btn" onclick="toggleFS()">全画面</button>
+    </div>
+  </div>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    let cur = 0;
+    function show(idx) {
+      cur = Math.max(0, Math.min(slides.length - 1, idx));
+      slides.forEach((s, i) => s.classList.toggle('active', i === cur));
+      document.getElementById('counter').innerText = `${cur + 1} / ${slides.length}`;
+      const vid = document.getElementById('demo-video');
+      if (vid) {
+        if (cur === 4) { vid.play().catch(() => {}); } else { vid.pause(); }
+      }
+    }
+    function go(d) { show(cur + d); }
+    function toggleFS() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+      else document.exitFullscreen().catch(() => {});
+    }
+    document.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); go(1); }
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(-1); }
+      if (e.key.toLowerCase() === 'f') toggleFS();
+    });
+
+    // Charts
+    new Chart(document.getElementById('chartSpend'), {
+      type: 'bar',
+      data: {
+        labels: ['北海道', '全国平均目安', '秋田県(全体)', '台湾客(秋田)', '岩手→秋田(台湾)'],
+        datasets: [{ label: '県内消費単価(円)', data: [125553, 62000, 25826, 14360, 5000], backgroundColor: ['#059669','#94a3b8','#e11d48','#be123c','#881337'], borderRadius: 8 }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+    });
+    new Chart(document.getElementById('chartBiz'), {
+      type: 'bar',
+      data: {
+        labels: ['1年目(立上げ)', '2年目(定着)', '3年目(標準35%)'],
+        datasets: [
+          { label: '年間売上(万円)', data: [383, 460, 511], backgroundColor: '#2563eb', borderRadius: 6 },
+          { label: '営業利益30%(万円)', data: [115, 138, 153], backgroundColor: '#059669', borderRadius: 6 }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+    new Chart(document.getElementById('chartGov'), {
+      type: 'bar',
+      data: {
+        labels: ['素通り消費回収', '交通運賃補填', '期待解体費回避'],
+        datasets: [{ label: '万円', data: [3279, 221, 180], backgroundColor: ['#2563eb','#059669','#0d9488'], borderRadius: 8 }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+    });
+  </script>
+</body>
+</html>
